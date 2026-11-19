@@ -1,4 +1,5 @@
 import {prepareGameRequest} from './gameWorkspace.js';
+import {prepareSwingRequest} from './swingWorkspace.js';
 
 const defaultWorkerFactory = () => new Worker("/vendor/teavm/teavm.worker.js?v=game-wrapper-16", { type: "module" });
 
@@ -15,6 +16,7 @@ export function createTeaVMRunner({ workerFactory = defaultWorkerFactory, timeou
   let generation = 0;
   const pending = new Map();
   let activeGameRequest;
+  let activeSwingRequest;
   let gameWatchdog;
   let lastGameFrame = 0;
   const stopWatchdog = () => { clearInterval(gameWatchdog); gameWatchdog = undefined; };
@@ -45,14 +47,38 @@ export function createTeaVMRunner({ workerFactory = defaultWorkerFactory, timeou
     worker = undefined;
     readyPromise = undefined;
     activeGameRequest = undefined;
+    activeSwingRequest = undefined;
   };
 
   const handleWorkerMessage = ({ data }) => {
     if (data?.gameId !== undefined && data.gameId !== activeGameRequest?.id) return;
+    if (data?.swingId !== undefined && data.swingId !== activeSwingRequest?.id) return;
     if (data?.command === "ready") {
       return;
     }
     if (data?.command === "init-error") {
+      return;
+    }
+    if (data.command === "swing-frame") {
+      if (!activeSwingRequest) return;
+      activeSwingRequest.onSwingFrame?.(data);
+      window.dispatchEvent(new CustomEvent("java-lab-swing-frame", { detail: data }));
+      return;
+    }
+    if (data.command === "swing-output") {
+      if (!activeSwingRequest) return;
+      window.dispatchEvent(new CustomEvent("java-lab-swing-output", { detail: data }));
+      return;
+    }
+    if (data.command === "swing-error") {
+      if (!activeSwingRequest) return;
+      window.dispatchEvent(new CustomEvent("java-lab-swing-error", { detail: data }));
+      return;
+    }
+    if (data.command === "swing-stopped") {
+      const swingId = data.swingId;
+      if (activeSwingRequest?.id === swingId) activeSwingRequest = undefined;
+      window.dispatchEvent(new CustomEvent("java-lab-swing-stopped", { detail: data }));
       return;
     }
     if (data.command === "game-draw") {
@@ -138,8 +164,8 @@ export function createTeaVMRunner({ workerFactory = defaultWorkerFactory, timeou
   };
 
   return {
-    async run(payload, { onStage, onGameCommand, signal, timeout = timeoutMs } = {}) {
-      payload = prepareGameRequest(payload);
+    async run(payload, { onStage, onGameCommand, onSwingFrame, signal, timeout = timeoutMs } = {}) {
+      payload = payload.mode === 'swing' ? prepareSwingRequest(payload) : prepareGameRequest(payload);
       const runGeneration = generation;
       stopWatchdog();
       let initializationTimeout;
@@ -162,6 +188,7 @@ export function createTeaVMRunner({ workerFactory = defaultWorkerFactory, timeou
       if (signal?.aborted) throw createRunnerError("ABORTED", "Uruchamianie programu zostało przerwane.");
       const id = ++nextRequestId;
       activeGameRequest = payload.mode === "game" ? { id, onGameCommand, startupOutput: [], started: false } : undefined;
+      activeSwingRequest = payload.mode === "swing" ? { id, onSwingFrame } : undefined;
       return new Promise((resolve, reject) => {
         const timeoutId = setTimeout(() => {
           const error = createRunnerError("TIMEOUT", "Kompilacja lub wykonanie programu trwało zbyt długo. Spróbuj ponownie po poprawieniu kodu.");
@@ -199,6 +226,15 @@ export function createTeaVMRunner({ workerFactory = defaultWorkerFactory, timeou
       }
       worker?.postMessage({ command: "game-stop" });
       activeGameRequest = undefined;
+      activeSwingRequest = undefined;
+    },
+    sendSwingUiEvent(id, type, data) {
+      if (!activeSwingRequest) return;
+      worker?.postMessage({ command: "swing-ui-event", swingId: activeSwingRequest.id, id, type, data });
+    },
+    stopSwing() {
+      worker?.postMessage({ command: "swing-stop" });
+      activeSwingRequest = undefined;
     },
   };
 }

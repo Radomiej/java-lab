@@ -50,7 +50,7 @@ export default function LessonWorkspace({ lesson, onNextLesson, onStageChange, p
       {visited.quiz&&<div hidden={stage!=='quiz'}><LessonQuiz key={lesson.id} lesson={lesson} onContinue={()=>selectStage('task')}/></div>}
       {visited.task&&<div hidden={stage!=='task'}>
       <CopyLessonLink />
-      {activeTask.engine&&<button className="java-learning-next" type="button" aria-expanded={Boolean(previewOpen)} onClick={onPreviewToggle}>{previewOpen?'Schowaj podgląd':'Pokaż podgląd'}</button>}
+      {(activeTask.engine||activeTask.runMode==='swing')&&<button className="java-learning-next" type="button" aria-expanded={Boolean(previewOpen)} onClick={onPreviewToggle}>{previewOpen?'Schowaj podgląd':'Pokaż podgląd'}</button>}
       <TaskPanel lesson={lesson} activeTask={activeTask} completedTasks={completedTasks} onTaskChange={onTaskChange} />
       {showChange && <GuidedChange starter={activeTask.starterFiles} solution={activeTask.solutionFiles} explanation={activeTask.solutionExplanation} />}
       {editor}

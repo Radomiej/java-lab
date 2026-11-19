@@ -63,3 +63,41 @@ test('resolves member access on locals and offers length on arrays',()=>{
   expect(provider.provideCompletionItems(model('class Main { void play() { Hero h = new Hero(); h.'),{lineNumber:1,column:52}).suggestions.map(s=>s.label)).toContain('dash');
   expect(provider.provideCompletionItems(model('class Main { void play() { int[] scores = {}; scores.'),{lineNumber:1,column:62}).suggestions.map(s=>s.label)).toContain('length');
 });
+
+// Podpowiedzi bazowych typów JDK i przestrzeni swingx — statyczny dostęp
+// po nazwie klasy oraz instancyjne metody na zmiennych lokalnych.
+test('suggests static JDK members on wrapper classes and Math',()=>{
+  const provider=createJavaCompletionProvider(monaco);
+  const at=(src)=>provider.provideCompletionItems(model(src),{lineNumber:1,column:src.length+1}).suggestions.map(s=>s.label);
+  expect(at('class Main { void m() { Double.')).toEqual(expect.arrayContaining(['parseDouble','valueOf','MAX_VALUE']));
+  expect(at('class Main { void m() { Float.')).toContain('parseFloat');
+  expect(at('class Main { void m() { Integer.')).toEqual(expect.arrayContaining(['parseInt','compare','MAX_VALUE']));
+  expect(at('class Main { void m() { Math.')).toEqual(expect.arrayContaining(['round','pow','sqrt','PI']));
+  // bez instancyjnych na dostępie statycznym
+  expect(at('class Main { void m() { Double.')).not.toContain('doubleValue');
+});
+test('suggests instance String methods on a local variable',()=>{
+  const provider=createJavaCompletionProvider(monaco);
+  const src='class Main { void m() { String s = "x"; s.';
+  const labels=provider.provideCompletionItems(model(src),{lineNumber:1,column:src.length+1}).suggestions.map(s=>s.label);
+  expect(labels).toEqual(expect.arrayContaining(['length','charAt','substring','equals','trim','split']));
+});
+test('suggests Swing component API on locals incl. inherited members',()=>{
+  const provider=createJavaCompletionProvider(monaco);
+  const src='class Main { void m() { JTextField wagaField; wagaField.';
+  const labels=provider.provideCompletionItems(model(src),{lineNumber:1,column:src.length+1}).suggestions.map(s=>s.label);
+  expect(labels).toEqual(expect.arrayContaining(['getText','setText','setBounds','addActionListener']));
+});
+test('suggests frame constants and layout constants via interface members',()=>{
+  const provider=createJavaCompletionProvider(monaco);
+  const at=(src)=>provider.provideCompletionItems(model(src),{lineNumber:1,column:src.length+1}).suggestions.map(s=>s.label);
+  expect(at('class Main { void m() { JFrame.')).toContain('EXIT_ON_CLOSE');
+  expect(at('class Main { void m() { SwingConstants.')).toEqual(expect.arrayContaining(['CENTER','LEFT','RIGHT']));
+  expect(at('class Main { void m() { KeyEvent.')).toContain('VK_ENTER');
+});
+test('offers JDK and Swing class names at top level',()=>{
+  const provider=createJavaCompletionProvider(monaco);
+  const src='class Main { void m() { JButton';
+  const labels=provider.provideCompletionItems(model(src),{lineNumber:1,column:src.length+1}).suggestions.map(s=>s.label);
+  expect(labels).toContain('JButton');
+});

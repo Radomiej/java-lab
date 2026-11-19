@@ -18,6 +18,7 @@ const TEAVM_URLS = {
 let compilerState;
 const gameKeys = new Set();
 let gameRuntime;
+let swingRuntime;
 let gameSize = { width: 600, height: 400 };
 
 async function fetchBytes(url) {
@@ -67,6 +68,29 @@ function classVersions(compiler) {
     });
 }
 
+// Skompilowany wasm jest deterministyczną funkcją źródeł — przy ponownym
+// uruchomieniu bez zmian kodu pomijamy javac i TeaVM (najdroższe fazy)
+// i ładujemy zapamiętany bin do świeżej instancji.
+const WASM_CACHE_LIMIT = 6;
+
+function hashCompileInputs(prepared, mainClass, mode) {
+  let h = 0x811c9dc5;
+  const feed = (s) => {
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 0x01000193);
+    }
+    h ^= 0xfe;
+  };
+  for (const [fileName, source] of prepared) {
+    feed(String(fileName));
+    feed(String(source));
+  }
+  feed(String(mainClass));
+  feed(String(mode || ""));
+  return "w" + (h >>> 0).toString(36);
+}
+
 async function compileAndRun(message) {
   const { compiler, load } = compilerState;
   stopGameRuntime();
@@ -74,27 +98,49 @@ async function compileAndRun(message) {
   let phase = "javac";
   const registration = compiler.onDiagnostic((diagnostic) => diagnostics.push(diagnosticToJson(diagnostic)));
   try {
-    compiler.clearSourceFiles();
-    compiler.clearOutputFiles();
-    for (const [fileName, source] of prepareJavaSources(message.files || {})) compiler.addSourceFile(fileName, source);
-
-    self.postMessage({ command: "phase", id: message.id, phase: "Kompiluję kod Java w przeglądarce…" });
-    if (!compiler.compile()) {
-      return { command: "result", id: message.id, ok: false, phase, diagnostics, output: "" };
+    const prepared = prepareJavaSources(message.files || {});
+    const cacheKey = hashCompileInputs(prepared, message.mainClass, message.mode);
+    const cache = (compilerState.wasmCache ??= new Map());
+    const cached = cache.get(cacheKey);
+    if (cached) {
+      cache.delete(cacheKey);
+      cache.set(cacheKey, cached);
     }
 
-    const versions = classVersions(compiler);
-    const structureResults=checkClassStructure(Object.fromEntries(compiler.listOutputFiles().filter(name=>name.endsWith('.class')).map(name=>[name,compiler.getOutputFile(name)])),message.structureChecks);
-    phase = "TeaVM → WebAssembly";
-    self.postMessage({ command: "phase", id: message.id, phase: "Generuję WebAssembly…" });
-    if (!compiler.generateWebAssembly({ outputName: "app", mainClass: message.mainClass })) {
-      return { command: "result", id: message.id, ok: false, phase, diagnostics, classVersions: versions, output: "" };
+    let versions;
+    let structureResults;
+    let generatedWasm;
+    if (cached) {
+      versions = cached.classVersions;
+      structureResults = cached.structureResults;
+      generatedWasm = cached.wasm;
+      diagnostics.push(...cached.diagnostics);
+    } else {
+      compiler.clearSourceFiles();
+      compiler.clearOutputFiles();
+      for (const [fileName, source] of prepared) compiler.addSourceFile(fileName, source);
+
+      self.postMessage({ command: "phase", id: message.id, phase: "Kompiluję kod Java w przeglądarce…" });
+      if (!compiler.compile()) {
+        return { command: "result", id: message.id, ok: false, phase, diagnostics, output: "" };
+      }
+
+      versions = classVersions(compiler);
+      structureResults=checkClassStructure(Object.fromEntries(compiler.listOutputFiles().filter(name=>name.endsWith('.class')).map(name=>[name,compiler.getOutputFile(name)])),message.structureChecks);
+      phase = "TeaVM → WebAssembly";
+      self.postMessage({ command: "phase", id: message.id, phase: "Generuję WebAssembly…" });
+      if (!compiler.generateWebAssembly({ outputName: "app", mainClass: message.mainClass })) {
+        return { command: "result", id: message.id, ok: false, phase, diagnostics, classVersions: versions, output: "" };
+      }
+
+      generatedWasm = compiler.getWebAssemblyOutputFile("app.wasm");
+      if (!generatedWasm || generatedWasm.length === 0) throw new Error("TeaVM nie wygenerował app.wasm.");
+      cache.set(cacheKey, { wasm: generatedWasm, classVersions: versions, structureResults, diagnostics: [...diagnostics] });
+      while (cache.size > WASM_CACHE_LIMIT) cache.delete(cache.keys().next().value);
     }
 
     phase = "uruchamianie runtime";
     self.postMessage({ command: "phase", id: message.id, phase: message.mode === "game" ? "Uruchamiam pętlę gry…" : "Uruchamiam main()…" });
-    const generatedWasm = compiler.getWebAssemblyOutputFile("app.wasm");
-    if (!generatedWasm || generatedWasm.length === 0) throw new Error("TeaVM nie wygenerował app.wasm.");
     const output = createOutputCapture();
     const errors = createOutputCapture();
     const assertionLines = new Map();
@@ -135,8 +181,11 @@ async function compileAndRun(message) {
       }
       const app = await load(generatedWasm);
       const mainResult = app.exports.main([]);
-      if (message.mode !== "game") await mainResult;
-      else startGameRuntime(app, message.id, message.frameAcknowledgements === true);
+      if (message.mode === "game") startGameRuntime(app, message.id, message.frameAcknowledgements === true);
+      else {
+        await mainResult;
+        if (message.mode === "swing") startSwingRuntime(app, message.id);
+      }
     } catch (error) {
       if (message.mainClass.endsWith('JavaTest') && failedCriterion) {
         return { command: 'result', id: message.id, ok: false, validationFailure: true,
@@ -231,7 +280,48 @@ function startGameRuntime(app, gameId, frameAcknowledgements = false) {
   }, 16);
 }
 
+function startSwingRuntime(app, swingId) {
+  if (typeof app.exports.frame !== "function" || typeof app.exports.uiEvent !== "function") {
+    throw new Error("TeaVM nie wyeksportował frame()/uiEvent() dla trybu Swing.");
+  }
+  const emitSwing = (fn) => {
+    const previousLog = console.log;
+    const previousError = console.error;
+    const logs = createOutputCapture(FRAME_OUTPUT_LIMIT);
+    const errors = createOutputCapture(FRAME_OUTPUT_LIMIT);
+    console.log = (...parts) => logs.push(parts.map(String).join(" "));
+    console.error = (...parts) => errors.push(parts.map(String).join(" "));
+    try {
+      fn();
+      const text = String(app.exports.frame() || "");
+      if (text) self.postMessage({ command: "swing-frame", swingId, text });
+    } finally {
+      console.log = previousLog;
+      console.error = previousError;
+      for (const [level, capture] of [["log", logs], ["error", errors]]) {
+        if (capture.text) self.postMessage({ command: "swing-output", swingId, level, output: capture.text });
+      }
+    }
+  };
+  swingRuntime = { app, swingId, emitSwing, disposed: false };
+  try { emitSwing(() => {}); }
+  catch (error) { stopSwingRuntime(); throw error; }
+}
+
+function stopSwingRuntime() {
+  const previousRuntime = swingRuntime;
+  swingRuntime = undefined;
+  if (!previousRuntime || previousRuntime.disposed) return;
+  previousRuntime.disposed = true;
+  try { previousRuntime.app.exports.dispose?.(); }
+  catch (error) {
+    self.postMessage({ command: "swing-error", swingId: previousRuntime.swingId, error: formatJavaRuntimeError(error) });
+  }
+  self.postMessage({ command: "swing-stopped", swingId: previousRuntime.swingId });
+}
+
 function stopGameRuntime() {
+  stopSwingRuntime();
   const previousRuntime = gameRuntime;
   gameRuntime = undefined;
   gameKeys.clear();
@@ -281,6 +371,20 @@ self.addEventListener("message", async ({ data }) => {
     if (data.pressed) gameKeys.add(data.key);
     else gameKeys.delete(data.key);
     invokeGameExport(gameRuntime, "setKey", [data.key, data.pressed], stopGameRuntime, event => self.postMessage(event));
+    return;
+  }
+  if (data?.command === "swing-ui-event") {
+    if (swingRuntime?.swingId !== data.swingId) return;
+    try {
+      swingRuntime.emitSwing(() => swingRuntime.app.exports.uiEvent(data.id, data.type, data.data ?? ""));
+    } catch (error) {
+      self.postMessage({ command: "swing-error", swingId: data.swingId, error: formatJavaRuntimeError(error) });
+      stopSwingRuntime();
+    }
+    return;
+  }
+  if (data?.command === "swing-stop") {
+    stopSwingRuntime();
     return;
   }
   if (data?.command === "game-stop") {

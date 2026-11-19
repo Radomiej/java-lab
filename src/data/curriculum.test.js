@@ -12,11 +12,11 @@ describe("Java Lab curriculum", () => {
     expect(()=>numberLessons([...full,{id:'overflow',track:'fundamentals'}])).toThrow();
   });
   it("allocates an independent hundred-number block to each track", () => {
-    expect(trackOrder).toHaveLength(6);
-    expect(Object.keys(tracks)).toHaveLength(6);
-    expect(courseLessons).toHaveLength(56);
+    expect(trackOrder).toHaveLength(7);
+    expect(Object.keys(tracks)).toHaveLength(7);
+    expect(courseLessons).toHaveLength(57);
     expect(allLessons.map((lesson) => lesson.order)).toEqual(
-      [101,102,103,104,201,202,203,204,301,302,303,304,...Array.from({length:20},(_,i)=>401+i),...Array.from({length:24},(_,i)=>501+i),601],
+      [101,102,103,104,201,202,203,204,301,302,303,304,...Array.from({length:20},(_,i)=>401+i),...Array.from({length:24},(_,i)=>501+i),601,701],
     );
     const algorithms = allLessons.filter(lesson => lesson.track === 'algorithms');
     expect(algorithms).toHaveLength(20);
@@ -30,15 +30,19 @@ describe("Java Lab curriculum", () => {
       expect(lesson.tasks.length).toBeGreaterThanOrEqual(1);
       const entry = lesson.track === 'game-dev' ? 'GameMain' : 'Main';
       expect(lesson.tasks[0].starterFiles[`${entry}.java`]).toContain(`class ${entry}`);
-      expect((lesson.tasks[0].outputChecks || lesson.tasks[0].gameTests || lesson.tasks[0].checks).length).toBeGreaterThanOrEqual(1);
+      expect(lesson.tasks[0].outputChecks?.length || lesson.tasks[0].gameTests?.length || lesson.tasks[0].checks?.length).toBeGreaterThanOrEqual(1);
     }
   });
 
   it("gives every lesson one guided task and two independent tasks", () => {
     for (const lesson of courseLessons) {
-      expect(lesson.tasks).toHaveLength(3);
-      const pilotModes = lesson.track === 'game-dev' || (lesson.track === 'algorithms' && lesson.order <= 412);
-      expect(lesson.tasks.map((task) => task.mode)).toEqual(pilotModes?["guided", "modified", "independent"]:["guided", "independent", "independent"]);
+      if (lesson.track === 'swing') {
+        expect(lesson.tasks.map((task) => task.mode)).toEqual(["guided", "independent", "independent", "independent", "independent", "independent", "independent"]);
+      } else {
+        expect(lesson.tasks).toHaveLength(3);
+        const pilotModes = lesson.track === 'game-dev' || (lesson.track === 'algorithms' && lesson.order <= 412);
+        expect(lesson.tasks.map((task) => task.mode)).toEqual(pilotModes?["guided", "modified", "independent"]:["guided", "independent", "independent"]);
+      }
       expect(lesson.tasks.slice(1).every((task) => !task.hints || task.hints.length === 0)).toBe(true);
     }
   });
@@ -46,7 +50,7 @@ describe("Java Lab curriculum", () => {
   it("provides execution contracts for every task", () => {
     for (const lesson of courseLessons) {
       for (const task of lesson.tasks) {
-        expect(task.outputChecks?.length || task.gameTests?.length, `${lesson.id}/${task.id}`).toBeGreaterThan(0);
+        expect(task.outputChecks?.length || task.gameTests?.length || task.checks?.length, `${lesson.id}/${task.id}`).toBeGreaterThan(0);
       }
     }
   });

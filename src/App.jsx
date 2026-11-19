@@ -10,6 +10,7 @@ import AppShell from "./components/AppShell.jsx";
 import Sidebar from "./components/Sidebar.jsx";
 import LessonWorkspace from "./components/LessonWorkspace.jsx";
 import GamePreview from "./components/GamePreview.jsx";
+import SwingPreview from "./components/SwingPreview.jsx";
 import { getFeatureFlags, isFeatureEnabled } from "./config/featureFlags.js";
 import { useGamePlayground } from './hooks/useGamePlayground.js';
 import PlaygroundWorkspace from './components/PlaygroundWorkspace.jsx';
@@ -101,10 +102,21 @@ export default function App() {
       output: [current.output, event.detail.output].filter(Boolean).join("\n").slice(-20000),
     }));
     window.addEventListener("java-lab-game-output", onGameOutput);
+    const onSwingOutput = (event) => setRunner((current) => ({
+      ...current,
+      output: [current.output, event.detail.output].filter(Boolean).join("\n").slice(-20000),
+    }));
+    window.addEventListener("java-lab-swing-output", onSwingOutput);
+    const onSwingError = (event) => setRunner((current) => ({
+      ...current, status: "error", error: event.detail.error, stage: "Błąd okienka Swing",
+    }));
+    window.addEventListener("java-lab-swing-error", onSwingError);
     return () => {
       window.removeEventListener("java-lab-game-error", onGameError);
       window.removeEventListener("java-lab-game-render-error", onRenderError);
       window.removeEventListener("java-lab-game-output", onGameOutput);
+      window.removeEventListener("java-lab-swing-output", onSwingOutput);
+      window.removeEventListener("java-lab-swing-error", onSwingError);
     };
   }, [teavmRunner]);
 
@@ -205,10 +217,13 @@ export default function App() {
     telemetry.capture('run_started',{...telemetrySnapshot,runnerStatus:'compiling',passed:null,output:''});
     setRunner({ ...emptyRunner, status: "compiling", stage: "Uruchamiam kod, aby sprawdzić wynik…" });
     try {
-      let result = await teavmRunner.run(
-        isPlayground ? {files,mainClass:'GameMain',mode:'game'} : buildTaskCheckRequest(activeTask, files),
-        { onStage: (stage) => { if (version === executionVersion.current) setRunner((current) => ({ ...current, stage })); } },
-      );
+      const request = isPlayground ? {files,mainClass:'GameMain',mode:'game'} : buildTaskCheckRequest(activeTask, files);
+      let result = await teavmRunner.run(request, {
+        onStage: (stage) => { if (version === executionVersion.current) setRunner((current) => ({ ...current, stage })); },
+        // Środowisko swing kompiluje ~120 plików runtime — na wolniejszych
+        // maszynach (szkolne laptopy) sam boot workera potrafi zjeść ~20 s.
+        timeout: request.mode === 'swing' ? 150_000 : undefined,
+      });
       if (version !== executionVersion.current) return;
       let report = evaluateTaskCheck(activeTask, files, {
         ...result,
@@ -291,7 +306,7 @@ export default function App() {
       onNextLesson={visibleLessons[visibleLessons.indexOf(selectedLesson)+1] ? ()=>changeLesson(visibleLessons[visibleLessons.indexOf(selectedLesson)+1].id) : undefined}
       onStageChange={handleStageChange}
       taskLearning={taskLearning}
-      inlinePreview={taskLearning && activeTask.engine ? <GamePreview runner={runner} /> : undefined}
+      inlinePreview={taskLearning ? (activeTask.engine ? <GamePreview runner={runner} /> : activeTask.runMode === 'swing' ? <SwingPreview runner={runner} onUiEvent={teavmRunner.sendSwingUiEvent} /> : undefined) : undefined}
       previewOpen={previewOpen}
       onPreviewToggle={()=>setPreviewOpen(open=>!open)}
       activeTask={activeTask}
@@ -323,7 +338,13 @@ export default function App() {
     />
   );
 
-  const inspector = !taskLearning && activeTask.engine && (isPlayground || learningStage==='task') && previewOpen ? <GamePreview runner={runner} /> : null;
+  const inspector = !taskLearning && previewOpen
+    ? activeTask.engine && (isPlayground || learningStage==='task')
+      ? <GamePreview runner={runner} />
+      : activeTask.runMode === 'swing'
+        ? <SwingPreview runner={runner} onUiEvent={teavmRunner.sendSwingUiEvent} />
+        : null
+    : null;
 
   return <><AppShell sidebar={sidebar} main={main} inspector={inspector} />{isPlayground&&gameDevEnabled&&<GameTutor key={playground.revision} project={playground.project} projectRevision={playground.revision} onApply={(proposal,snapshot)=>{if(snapshot.revision!==playground.revision)throw new Error('Projekt został zastąpiony. Poproś o nową propozycję.');const next=applyTutorProposal(playground.project,snapshot.project,proposal);stopForEdit();if(proposal.operation==='delete')playground.deleteFile(proposal.path);else playground.setFiles(next.files);setActiveFile(proposal.operation==='delete'?'GameMain.java':proposal.path);}}/>}</>;
 }

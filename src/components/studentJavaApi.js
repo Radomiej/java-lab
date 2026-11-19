@@ -1,3 +1,53 @@
+import {parseJavaApi,apiMembers} from '../../shared/lab-game-v2/editor/apiSyntax.js';
+import {swingRuntimeFiles} from '../data/swingRuntime.js';
+import {jdkBaseApiFiles} from '../data/jdkBaseApi.js';
+
+// Katalog API dla podpowiedzi: bazowe typy JDK (String/Math/Double/...)
+// + cała przestrzeń swingx (JFrame, JButton, layouty) parsowana z runtime.
+const baseApi = (() => {
+  const catalog = parseJavaApi({ ...jdkBaseApiFiles, ...swingRuntimeFiles });
+  for (const [file, source] of Object.entries({ ...jdkBaseApiFiles, ...swingRuntimeFiles })) {
+    const owner = file.replace('.java', '');
+    const entry = catalog[owner];
+    if (!entry) continue;
+    const isIface = /\binterface\s/.test(source);
+    const seen = new Set(entry.members.map(m => m.name));
+    const add = (name, type) => {
+      if (!/^[A-Z][A-Z\d_]*$/.test(name) || seen.has(name)) return;
+      seen.add(name);
+      entry.members.push({ name, signature: `static final ${type} ${name}`, kind: 'field', static: true });
+    };
+    // Stałe w deklaracjach zbiorczych `int A=0, B=1, C=2` — parseJavaApi łapie
+    // tylko pierwszą nazwę; doklejamy resztę wg konwencji CAPS_CASE.
+    if (isIface) {
+      for (const d of source.matchAll(/\b(?:int|String|long|double|boolean|float)\s+([^;{}()]+);/g))
+        for (const n of d[1].matchAll(/(\w+)\s*=/g)) add(n[1], 'int');
+      for (const m of entry.members) if (m.kind === 'field') m.static = true;
+    } else {
+      for (const d of source.matchAll(/\bfinal\s+([\w<>\[\].]+)\s+([^;{}()]+);/g))
+        for (const n of d[2].matchAll(/([A-Z][A-Z\d_]*)\s*=/g)) add(n[1], d[1]);
+      // Stałe (CAPS) i wszystkie pola stubów JDK to static final.
+      for (const m of entry.members)
+        if (m.kind === 'field' && (/^[A-Z][A-Z\d_]*$/.test(m.name) || jdkBaseApiFiles[file])) m.static = true;
+    }
+  }
+  // `implements WindowConstants` itd. — stałe interfejsu doklejamy do klasy,
+  // żeby podpowiedzi typu `JFrame.EXIT_ON_CLOSE` działały.
+  for (const [file, source] of Object.entries(swingRuntimeFiles)) {
+    const owner = file.replace('.java', '');
+    if (!catalog[owner]) continue;
+    for (const im of source.matchAll(/implements\s+([\w$.,\s]+?)[\s{]/g))
+      for (const iface of im[1].split(',').map(s => s.trim()))
+        if (catalog[iface]) catalog[owner].members.push(...catalog[iface].members.filter(mm => mm.kind === 'field'));
+  }
+  return catalog;
+})();
+// parseJavaApi nie oznacza static — post-process wyżej nadaje m.static;
+// resztę rozpoznajemy po słowie `static` w tekście sygnatury.
+const baseMembers = (owner) => apiMembers(baseApi, owner)
+  .filter(m => m.kind !== 'constructor')
+  .map(m => ({ name: m.name, type: '', parameters: m.parameters ?? [], kind: m.kind, signature: m.signature ?? m.name, static: m.static ?? /\bstatic\b/.test(m.signature ?? '') }));
+
 export function maskJava(source) {
   return source.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g,text=>text.replace(/[^\n]/g,' '));
 }
@@ -95,6 +145,7 @@ export function studentCompletionItems(files,source,prefix) {
     return [
       ...locals.map(v=>({label:v.name,type:'variable',detail:v.param?`Parametr · ${v.type}`:`Zmienna · ${v.type}`,insertText:v.name})),
       ...Object.keys(catalog).map(label=>({label,type:'class',detail:`Klasa projektu · ${catalog[label].file}`,insertText:label})),
+      ...Object.keys(baseApi).map(label=>({label,type:'class',detail:'API · JDK/Swing',insertText:label})),
       ...(/\bnew\s+$/.test(masked)?[]:items(studentMembers(catalog,currentClass,true)).filter(it=>!localNames.has(it.label))),
     ];
   }
@@ -106,7 +157,14 @@ export function studentCompletionItems(files,source,prefix) {
       owner=local.type.replace(/<[\s\S]*?>/,'').replace(/\[\]*/g,'');
     }
     else if(catalog[receiver])owner=receiver;
+    // Statyczny dostęp do klasy JDK/Swing: Double.parseDouble, Math.round,
+    // JFrame.EXIT_ON_CLOSE — receiver nie jest zmienną ani klasą projektu.
+    else if(baseApi[receiver])owner=receiver;
     else owner=[...masked.matchAll(new RegExp(`\\b([\\w$]+)(?:<[^;{}]+>)?\\s+${receiver}\\s*(?=[=;,):\\[])`,'g'))].filter(m=>!new Set(['return','throw','new','case','yield','instanceof','extends','implements','class','interface']).has(m[1])).at(-1)?.[1];
   }
-  return items(studentMembers(catalog,owner,receiver==='this').filter(m=>!catalog[receiver]||m.static));
+  // Klasa jako receiver (projekt, JDK lub swingx) → tylko składowe static.
+  const receiverIsClass=!!(catalog[receiver]||baseApi[receiver]&&!locals.some(v=>v.name===receiver));
+  const ownMembers=studentMembers(catalog,owner,receiver==='this');
+  const members=ownMembers.length?ownMembers:(owner&&baseApi[owner]?baseMembers(owner):[]);
+  return items(members.filter(m=>!receiverIsClass||m.static));
 }

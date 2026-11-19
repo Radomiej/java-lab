@@ -8,6 +8,7 @@ import { withConsoleExpectations } from "./consoleExpectations.js";
 import { withObjectAssertions } from './objectAssertions.js';
 import { trackOrder, tracks } from "./tracks.js";
 import { playgroundLesson } from './playground.js';
+import { swingLesson } from './swing.js';
 
 export { trackOrder, tracks };
 
@@ -28,7 +29,7 @@ export const allLessons = numberLessons([
   ...inheritanceLessons,
   ...algorithmsLessons,
   ...gameDevLessons,
-].map(addIndependentTasks).map(withConsoleExpectations).map(withObjectAssertions).concat(playgroundLesson)).sort((left, right) => left.order - right.order);
+].map(addIndependentTasks).map(withConsoleExpectations).map(withObjectAssertions).concat(playgroundLesson, swingLesson)).sort((left, right) => left.order - right.order);
 
 export function getLessonById(lessonId) {
   return allLessons.find((lesson) => lesson.id === lessonId) || allLessons[0];

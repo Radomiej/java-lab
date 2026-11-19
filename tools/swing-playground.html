@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Swing Playground — TeaVM spike</title>
+<style>
+  body { margin: 0; font-family: "Segoe UI", Tahoma, sans-serif; background: #1e1e1e; color: #ddd; height: 100vh; display: flex; flex-direction: column; }
+  header { display: flex; gap: 8px; align-items: center; padding: 6px 10px; background: #2d2d30; border-bottom: 1px solid #000; }
+  header h1 { font-size: 14px; font-weight: 600; margin: 0 8px 0 0; }
+  header select, header button { font: inherit; font-size: 12px; background: #3e3e42; color: #ddd; border: 1px solid #555; padding: 3px 8px; border-radius: 3px; }
+  header button:hover { background: #505054; }
+  header button.primary { background: #0e639c; border-color: #0e639c; color: #fff; }
+  header button.primary:hover { background: #1177bb; }
+  #status { font-size: 12px; color: #9cdcfe; margin-left: auto; }
+  main { flex: 1; display: flex; min-height: 0; }
+  #editor-pane { flex: 1; display: flex; flex-direction: column; min-width: 0; border-right: 1px solid #000; }
+  #editor { flex: 1; width: 100%; resize: none; border: 0; background: #1e1e1e; color: #d4d4d4; font: 13px/1.45 Consolas, monospace; padding: 10px; tab-size: 4; }
+  #preview-pane { width: 52%; display: flex; flex-direction: column; min-width: 0; }
+  #stage { flex: 1; }
+  #console { height: 140px; overflow: auto; background: #0c0c0c; border-top: 1px solid #333; font: 11px/1.4 Consolas, monospace; padding: 6px 10px; white-space: pre-wrap; }
+  #console .err { color: #f48771; }
+  #console .ok { color: #89d185; }
+  #console .stage-msg { color: #9cdcfe; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Swing Playground (spike)</h1>
+  <select id="sample"></select>
+  <button id="load">Wczytaj przykład</button>
+  <button id="run" class="primary">▶ Uruchom</button>
+  <button id="stop">■ Stop</button>
+  <button id="dump">Dump bounds</button>
+  <span id="status">gotowy</span>
+</header>
+<main>
+  <div id="editor-pane"><textarea id="editor" spellcheck="false"></textarea></div>
+  <div id="preview-pane"><div id="stage"></div><div id="console"></div></div>
+</main>
+<script type="module">
+import { createTeaVMRunner } from '/src/services/teavmRunner.js';
+import { swingSampleFiles } from '/src/services/swingWorkspace.js';
+import { createSwingDom } from '/src/components/swingDom.js';
+
+const editor = document.getElementById('editor');
+const stage = document.getElementById('stage');
+const consoleEl = document.getElementById('console');
+const statusEl = document.getElementById('status');
+const sampleSel = document.getElementById('sample');
+
+const runner = createTeaVMRunner();
+const sendEvent = (id, type, data) => runner.sendSwingUiEvent(id, type, data);
+const dom = createSwingDom(stage, { sendEvent, onExit: () => log('exit (EXIT_ON_CLOSE)', 'ok') });
+window.__swing = { runner, dom, boundsDump: () => dom.boundsDump() };
+
+function log(text, cls = '') {
+  const div = document.createElement('div');
+  if (cls) div.className = cls;
+  div.textContent = text;
+  consoleEl.appendChild(div);
+  consoleEl.scrollTop = consoleEl.scrollHeight;
+}
+
+for (const name of Object.keys(swingSampleFiles)) {
+  const opt = document.createElement('option');
+  opt.value = name; opt.textContent = name;
+  sampleSel.appendChild(opt);
+}
+const loadSample = () => { editor.value = swingSampleFiles[sampleSel.value]; };
+sampleSel.addEventListener('change', loadSample);
+document.getElementById('load').addEventListener('click', loadSample);
+loadSample();
+
+window.addEventListener('java-lab-swing-output', (e) => log(e.detail.output));
+window.addEventListener('java-lab-swing-error', (e) => log(e.detail.error, 'err'));
+window.addEventListener('java-lab-swing-stopped', () => status('zatrzymany'));
+const status = (t) => { statusEl.textContent = t; };
+
+document.getElementById('run').addEventListener('click', async () => {
+  runner.stopSwing();
+  dom.dispose();
+  stage.innerHTML = '';
+  const dom2 = createSwingDom(stage, { sendEvent, onExit: () => log('exit', 'ok') });
+  Object.assign(dom, dom2);
+  window.__swing.dom = dom2;
+  consoleEl.innerHTML = '';
+  status('kompilacja…');
+  try {
+    const result = await runner.run(
+      { files: { 'Main.java': editor.value }, mainClass: 'Main', mode: 'swing' },
+      {
+        onStage: (s) => status(s),
+        onSwingFrame: (msg) => window.__swing.dom.applyFrame(msg.text),
+      },
+    );
+    if (!result.ok) {
+      status('błąd');
+      for (const d of result.diagnostics || []) if (d.severity === 'ERROR') log(`[${d.fileName}:${d.lineNumber}] ${d.message}`, 'err');
+      if (result.error) log(result.error, 'err');
+    } else {
+      status('działa');
+      if (result.error) log(result.error, 'err');
+      if (result.output) log(result.output);
+    }
+  } catch (e) {
+    status('błąd');
+    log(String(e), 'err');
+  }
+});
+document.getElementById('stop').addEventListener('click', () => { runner.stopSwing(); status('zatrzymany'); });
+document.getElementById('dump').addEventListener('click', () => log(JSON.stringify(window.__swing.dom.boundsDump(), null, 0)));
+</script>
+</body>
+</html>
