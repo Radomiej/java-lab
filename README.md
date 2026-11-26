@@ -36,12 +36,13 @@ scenę, a `PlayerController.java` steruje bohaterem. RUN kompiluje i uruchamia
 grę w przeglądarce. Pliki zapisują się niezależnie od postępu kursu; przyciski
 eksportu i importu JSON pozwalają przenosić projekt (maksymalnie 256 KiB).
 
-Ikona robota otwiera tutora. Aby go włączyć, skopiuj `.env.example` do `.env`,
-uzupełnij `OPENROUTER_API_KEY` i uruchom ponownie `npm run dev`. Klucz zostaje
-na backendzie (port 5184), nigdy w kodzie przeglądarki. Lista modeli obejmuje
-tylko modele z zerową ceną w katalogu OpenRouter; nadal obowiązują ich limity.
-Kod jest wysyłany dopiero po zaznaczeniu „Dołącz kod”, a każda proponowana
-zmiana pliku wymaga osobnego zatwierdzenia. Rozmowa nie jest eksportowana.
+  Ikona robota otwiera tutora. Aby go włączyć, skopiuj `.env.example` do `.env`,
+  uzupełnij `OPENAI_API_KEY` i uruchom ponownie `npm run dev`. Tutor używa GPT-6
+  Luna przez OpenAI Responses API. Klucz zostaje na backendzie (port 5184),
+  nigdy w kodzie przeglądarki. Ustaw `TUTOR_ENABLED=false`, aby wyłączyć tutora.
+  Pytanie może opcjonalnie przeszukać dokumentację Java Lab algorytmem BM25;
+  bieżący kod jest kontekstem, a propozycje plików wymagają osobnego zatwierdzenia.
+  Rozmowa nie jest eksportowana ani zapisywana przez aplikację.
 
 Java i canvas działają także bez tutora. Statyczny deploy wymaga osobnego
 backendu `/api/ai` dla AI; `npm run dev:frontend` uruchamia sam frontend.

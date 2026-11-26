@@ -1,6 +1,6 @@
 // @vitest-environment node
 import {it,expect} from 'vitest';
-import {readProviderCompletion,readTutorStream} from '../shared/lab-game-v2/tutorStream.js';
+import {readOpenAIResponse,readProviderCompletion,readTutorStream} from '../shared/lab-game-v2/tutorStream.js';
 const response=text=>new Response(new ReadableStream({start(controller){const bytes=new TextEncoder().encode(text);for(let i=0;i<bytes.length;i+=3)controller.enqueue(bytes.slice(i,i+3));controller.close();}}),{headers:{'Content-Type':'text/event-stream'}});
 it('streams Unicode deltas, skips heartbeats and assembles tool calls only at completion',async()=>{
  const events=[];
@@ -12,6 +12,14 @@ it('streams Unicode deltas, skips heartbeats and assembles tool calls only at co
 it('rejects truncated streams and errors after partial text',async()=>{
  await expect(readProviderCompletion(response('data: {"choices":[{"delta":{"content":"partial"}}]}\n\n'))).rejects.toThrow('przed ukończeniem');
  await expect(readProviderCompletion(response('data: {"error":{"message":"secret provider details"}}\n\n'))).rejects.toThrow('Dostawca przerwał');
+});
+it('reads OpenAI Responses API streaming output and usage for context/cache reporting',async()=>{
+ const events=[];
+ const completed={status:'completed',output:[{type:'message',content:[{type:'output_text',text:'Odpowiedź'}]}],output_text:'Odpowiedź',usage:{input_tokens:1200,output_tokens:24,total_tokens:1224,input_tokens_details:{cached_tokens:1024,cache_write_tokens:0}}};
+ const frames=[{type:'response.output_text.delta',delta:'Odpowiedź'},{type:'response.completed',response:completed}];
+ const result=await readOpenAIResponse(response(frames.map(frame=>'event: '+frame.type+'\ndata: '+JSON.stringify(frame)+'\n\n').join('')),event=>events.push(event));
+ expect(events).toContainEqual({type:'delta',text:'Odpowiedź'});
+ expect(result.usage.input_tokens_details.cached_tokens).toBe(1024);
 });
 it('delivers live events before the final answer and rejects missing completion',async()=>{
  const events=[];

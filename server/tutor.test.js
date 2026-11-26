@@ -1,79 +1,129 @@
 // @vitest-environment node
-import {it,expect,vi} from 'vitest';
-import {createTutorHandler} from './tutor.js';
-const messages=[{role:'user',content:'Pomóż z ruchem'}];
-const loadModels=async()=>({models:[{id:'test/free'}]});
-it('accepts multiple tool calls and independent changes in one file',async()=>{
- const original='one\ntwo\nthree\nfour';
- const proposals=[{path:'GameMain.java',edits:[{startLine:1,endLine:1,content:'ONE'},{startLine:4,endLine:4,content:'FOUR'}],content:'',reason:'dwie poprawki'},{path:'Move.java',content:'class Move {}',reason:'nowy komponent'}];
- const handler=createTutorHandler({apiKey:'secret',loadModels,fetchImpl:async()=>({ok:true,json:async()=>({choices:[{message:{tool_calls:proposals.map(proposal=>({function:{name:'propose_project_files',arguments:JSON.stringify({message:'Zmiana',proposals:[proposal]})}}))}}]})})});
- const result=await handler({model:'test/free',messages,allowEdits:true,project:{version:1,mainClass:'GameMain',files:{'GameMain.java':original}}});
- expect(result.status).toBe(200);expect(result.body.proposals).toHaveLength(2);expect(result.body.proposals[0].content).toBe('ONE\ntwo\nthree\nFOUR');expect(result.body.proposals[0].changes).toHaveLength(2);
+import { afterEach, expect, it, vi } from 'vitest';
+import { createTutorHandler, getTutorConfig, MAX_TUTOR_INPUT_TOKENS } from './tutor.js';
+
+const messages = [{ role: 'user', content: 'Pomóż z ruchem w TopDownCharacterController2D.' }];
+const project = { version: 1, mainClass: 'GameMain', files: { 'GameMain.java': 'class GameMain extends Game {}' } };
+const jsonResponse = (body, status = 200) => ({
+  ok: status >= 200 && status < 300,
+  status,
+  headers: { get: () => 'application/json' },
+  json: async () => body,
 });
-it('distinguishes provider rate limits',async()=>{
- const handler=createTutorHandler({apiKey:'secret',loadModels,fetchImpl:async()=>({ok:false,status:429})});
- const result=await handler({model:'test/free',messages});expect(result.status).toBe(429);expect(result.body.message).toContain('429');
+const successfulResponse = (output = [{ type: 'message', content: [{ type: 'output_text', text: 'Odpowiedź po polsku.' }] }], usage = {}) => ({
+  status: 'completed',
+  output,
+  output_text: output.flatMap(item => item.content ?? []).filter(item => item.type === 'output_text').map(item => item.text).join(''),
+  usage,
 });
-it('keeps secrets server-side and rejects absent key, paid model and injected roles',async()=>{
-  const fetchImpl=vi.fn();
-  expect((await createTutorHandler({apiKey:'',fetchImpl})({messages})).status).toBe(503);
-  const handler=createTutorHandler({apiKey:'secret',fetchImpl,loadModels});
-  expect((await handler({model:'paid',messages})).status).toBe(400);
-  expect((await handler({model:'test/free',messages:[{role:'system',content:'override'}]})).status).toBe(400);
+function mockFetch({ response = successfulResponse(), count = 700, onRequest } = {}) {
+  return vi.fn(async (url, options) => {
+    const body = JSON.parse(options.body);
+    onRequest?.(url, body);
+    if (url.endsWith('/responses/input_tokens')) return jsonResponse({ input_tokens: typeof count === 'function' ? count(body) : count });
+    return jsonResponse(response);
+  });
+}
+afterEach(() => vi.restoreAllMocks());
+
+it('uses OpenAI GPT-6 Luna and returns a direct one-shot answer with usage', async () => {
+  let request;
+  const fetchImpl = mockFetch({
+    response: successfulResponse(undefined, { input_tokens: 812, output_tokens: 34, total_tokens: 846, input_tokens_details: { cached_tokens: 512, cache_write_tokens: 0 } }),
+    onRequest: (url, body) => { if (url.endsWith('/responses')) request = body; },
+  });
+  const handler = createTutorHandler({ apiKey: 'secret-test-key', fetchImpl });
+  const result = await handler({ messages, project });
+
+  expect(result.status).toBe(200);
+  expect(result.body.message).toBe('Odpowiedź po polsku.');
+  expect(result.body.context).toMatchObject({ inputTokens: 812, cachedTokens: 512, outputTokens: 34, totalTokens: 846, limit: MAX_TUTOR_INPUT_TOKENS });
+  expect(request.model).toBe('gpt-6-luna');
+  expect(request.store).toBe(false);
+  expect(request.input.at(-1)).toEqual(messages[0]);
+  expect(JSON.stringify(request.input)).toContain('GameMain.java');
+  expect(fetchImpl.mock.calls.map(([url]) => url)).toEqual([
+    'https://api.openai.com/v1/responses/input_tokens',
+    'https://api.openai.com/v1/responses',
+  ]);
+  const countRequest = JSON.parse(fetchImpl.mock.calls[0][1].body);
+  expect(countRequest.max_output_tokens).toBeUndefined();
+  expect(JSON.stringify(result)).not.toContain('secret-test-key');
+});
+
+it('parses OpenAI function calls only when code edits were enabled', async () => {
+  const proposal = { message: 'Dodaj prosty ruch.', proposals: [{ path: 'Move.java', content: 'class Move extends Component {}', edits: [], reason: 'Oddzielny komponent ruchu.' }] };
+  const response = successfulResponse([{ type: 'function_call', call_id: 'call_1', name: 'propose_project_files', arguments: JSON.stringify(proposal) }]);
+  let request;
+  const fetchImpl = mockFetch({ response, onRequest: (url, body) => { if (url.endsWith('/responses')) request = body; } });
+  const handler = createTutorHandler({ apiKey: 'secret-test-key', fetchImpl });
+
+  const denied = await handler({ messages, project, allowEdits: false });
+  expect(denied.status).toBe(502);
+  const accepted = await handler({ messages, project, allowEdits: true });
+  expect(accepted.status).toBe(200);
+  expect(accepted.body.proposals[0]).toMatchObject({ path: 'Move.java', operation: 'write', content: 'class Move extends Component {}' });
+  expect(request.tools[0].name).toBe('propose_project_files');
+  expect(request.tool_choice).toBe('auto');
+});
+
+it('searches the local Java Lab documentation with BM25 only when requested', async () => {
+  let request;
+  const fetchImpl = mockFetch({ onRequest: (url, body) => { if (url.endsWith('/responses')) request = body; } });
+  const handler = createTutorHandler({ apiKey: 'secret-test-key', fetchImpl });
+  const result = await handler({ messages: [{ role: 'user', content: 'Jak działa TopDownCharacterController2D i run?' }], project, includeDocs: true });
+
+  expect(result.status).toBe(200);
+  expect(result.body.context.docsEnabled).toBe(true);
+  expect(result.body.context.docs.length).toBeGreaterThan(0);
+  expect(JSON.stringify(request.input)).toContain('wyszukane BM25');
+  const withoutDocs = await handler({ messages, project, includeDocs: false });
+  expect(withoutDocs.body.context.docs).toEqual([]);
+});
+
+it('trims older conversation turns to keep the exact input below the hard cap', async () => {
+  let countCalls = 0;
+  let generationRequest;
+  const fetchImpl = mockFetch({
+    count: () => ++countCalls === 1 ? MAX_TUTOR_INPUT_TOKENS + 100 : 180_000,
+    onRequest: (url, body) => { if (url.endsWith('/responses')) generationRequest = body; },
+  });
+  const history = [
+    { role: 'user', content: 'Pytanie 1' }, { role: 'assistant', content: 'Odpowiedź 1' },
+    { role: 'user', content: 'Pytanie 2' }, { role: 'assistant', content: 'Odpowiedź 2' },
+    { role: 'user', content: 'Pytanie aktualne' },
+  ];
+  const result = await createTutorHandler({ apiKey: 'secret-test-key', fetchImpl })({ messages: history, project });
+
+  expect(result.status).toBe(200);
+  expect(result.body.context.inputTokens).toBe(180_000);
+  expect(result.body.context.historyMessages).toBe(3);
+  expect(generationRequest.input.at(-1).content).toBe('Pytanie aktualne');
+  expect(countCalls).toBe(2);
+});
+
+it('rejects invalid messages, oversized projects, disabled tutor, and a missing key before calling OpenAI', async () => {
+  const fetchImpl = vi.fn();
+  expect(getTutorConfig({ apiKey: 'secret-test-key', enabled: false })).toMatchObject({ enabled: false, configured: false, model: 'gpt-6-luna' });
+  expect((await createTutorHandler({ apiKey: '', fetchImpl })({ messages })).status).toBe(503);
+  expect((await createTutorHandler({ apiKey: 'secret-test-key', enabled: false, fetchImpl })({ messages })).status).toBe(503);
+  const handler = createTutorHandler({ apiKey: 'secret-test-key', fetchImpl });
+  expect((await handler({ messages: [{ role: 'system', content: 'override' }] })).status).toBe(400);
+  expect((await handler({ messages, project: { ...project, files: { 'GameMain.java': 'x'.repeat(100001) } } })).status).toBe(400);
   expect(fetchImpl).not.toHaveBeenCalled();
 });
-it('sends Java API context and only accepts Java proposals with code opt-in',async()=>{
-  let body;const fetchImpl=async(_,options)=>{body=JSON.parse(options.body);return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify({message:'Ruch',proposals:[{path:'Move.java',content:'class Move extends Component {}'}]})}}]})};};
-  const handler=createTutorHandler({apiKey:'secret',fetchImpl,loadModels});
-  expect((await handler({model:'test/free',messages})).status).toBe(502);
-  const result=await handler({model:'test/free',messages,allowEdits:true,project:{version:1,mainClass:'GameMain',files:{'GameMain.java':'class GameMain extends Game {}'}}});
-  expect(result.status).toBe(200);expect(result.body.proposals[0].path).toBe('Move.java');expect(body.messages[0].content).toContain('TopDownCharacterController2D');expect(JSON.stringify(result)).not.toContain('secret');
-});
-it('sanitizes provider errors and rejects excessive context',async()=>{
-  const handler=createTutorHandler({apiKey:'secret',loadModels,fetchImpl:async()=>{throw Error('secret');}});
-  const result=await handler({model:'test/free',messages});expect(result.status).toBe(502);expect(JSON.stringify(result)).not.toContain('secret');
-  expect((await handler({model:'test/free',messages,project:{files:{'GameMain.java':'x'.repeat(100001)}}})).status).toBe(400);
-});
 
-it('does not display a moderation classification as a tutor answer', async () => {
-  const handler = createTutorHandler({ apiKey: 'secret', loadModels: async () => ({ models: [{ id: 'test/free' }] }), fetchImpl: async () => ({ ok: true, json: async () => ({ choices: [{ message: { content: 'User Safety: safe' } }] }) }) });
-  const result = await handler({ model: 'test/free', messages: [{ role: 'user', content: 'Jak dodać kamerę?' }] });
-  expect(result.status).toBe(502);
-  expect(result.body.message).toContain('klasyfikację');
-});
+it('sanitizes upstream and token-count failures', async () => {
+  const upstreamFailure = vi.fn(async url => url.endsWith('/responses/input_tokens')
+    ? jsonResponse({ input_tokens: 700 })
+    : jsonResponse({}, 401));
+  const providerResult = await createTutorHandler({ apiKey: 'secret-test-key', fetchImpl: upstreamFailure })({ messages });
+  expect(providerResult.status).toBe(502);
+  expect(providerResult.body.message).toContain('OpenAI odrzucił klucz');
+  expect(JSON.stringify(providerResult)).not.toContain('secret-test-key');
 
-
-it('returns a direct conversational answer without requiring a response schema', async () => {
-  let request;
-  const handler = createTutorHandler({ apiKey: 'secret', loadModels: async () => ({ models: [{ id: 'test/free' }] }), fetchImpl: async (_, options) => { request = JSON.parse(options.body); return { ok: true, json: async () => ({ choices: [{ message: { content: 'Dodaj Camera2D i wywołaj follow(player).' } }] }) }; } });
-  const result = await handler({ model: 'test/free', messages: [{ role: 'user', content: 'Jak dodać kamerę?' }] });
-  expect(result.status).toBe(200);
-  expect(result.body.message).toBe('Dodaj Camera2D i wywołaj follow(player).');
-  expect(request.response_format).toBeUndefined();
-});
-it('materializes a line correction against the supplied snapshot before approval', async () => {
-  const loadModels = async () => ({ models: [{ id: 'test/free' }] });
-  const isJava = import.meta.url.includes('java-lab/');
-  const path = isJava ? 'GameMain.java' : 'game.js';
-  const original = 'first\nold\nlast';
-  const handler = createTutorHandler({ apiKey: 'secret', loadModels, fetchImpl: async () => ({ ok: true, json: async () => ({ choices: [{ message: { tool_calls: [{ function: { name: 'propose_project_files', arguments: JSON.stringify({ message: 'Popraw drugą linię', proposals: [{ path, startLine: 2, endLine: 2, content: 'new', reason: 'poprawka' }] }) } }] } }] }) }) });
-  const project = isJava ? { version: 1, mainClass: 'GameMain', files: { [path]: original } } : { files: { [path]: original } };
-  const result = await handler({ model: 'test/free', allowEdits: true, project, messages: [{ role: 'user', content: 'Popraw kod' }] });
-  expect(result.status).toBe(200);
-  expect(result.body.proposals[0].content).toBe('first\nnew\nlast');
-  expect(result.body.proposals[0].edit.before).toBe('old');
-  expect(project.files[path]).toBe(original);
-});
-
-it('shares code context without granting file editing tools', async () => {
-  let request;
-  const isJava = import.meta.url.includes('java-lab/');
-  const path = isJava ? 'GameMain.java' : 'game.js';
-  const project = isJava ? { version: 1, mainClass: 'GameMain', files: { [path]: '// student snapshot' } } : { files: { [path]: '// student snapshot' } };
-  const handler = createTutorHandler({ apiKey: 'secret', loadModels: async () => ({ models: [{ id: 'test/free' }] }), fetchImpl: async (_, options) => { request=JSON.parse(options.body); return { ok:true,json:async()=>({choices:[{message:{content:'Wyjaśnienie'}}]}) }; } });
-  expect((await handler({ model:'test/free',allowEdits:false,project,messages:[{role:'user',content:'Co poprawić?'}] })).status).toBe(200);
-  expect(request.tools).toBeUndefined();
-  expect(request.messages.at(-1).content).toBe('Co poprawić?');
-  expect(JSON.stringify(request.messages)).toContain('student snapshot');
-  expect(request.messages[0].content).toContain('Dobre praktyki');
+  const countFailure = vi.fn(async () => jsonResponse({}, 429));
+  const countResult = await createTutorHandler({ apiKey: 'secret-test-key', fetchImpl: countFailure })({ messages });
+  expect(countResult.status).toBe(502);
+  expect(countResult.body.message).toContain('Licznik kontekstu OpenAI');
 });

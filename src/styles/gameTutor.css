@@ -33,6 +33,25 @@
 .game-tutor-compose-options { display: flex; align-items: center; gap: 12px; margin-top: 8px; color: var(--ink-500); font-size: 11px; }
 .game-tutor-compose-options select { min-width: 0; max-width: 65%; border: 0; background: transparent; color: inherit; font: inherit; padding: 4px 0; }
 .game-tutor-compose-options label { display: flex; align-items: center; gap: 4px; margin-left: auto; white-space: nowrap; }
+.game-tutor-compose-options { flex-wrap: wrap; gap: 8px 12px; }
+.game-tutor-compose-options .game-tutor-model { margin-right: auto; }
+.game-tutor-compose-options label { margin-left: 0; }
+.game-tutor-context { margin-top: 10px; color: var(--ink-500); font-size: 10px; line-height: 1.45; }
+.game-tutor-context summary { cursor: pointer; }
+.game-tutor-context-body { max-height: 38dvh; margin-top: 8px; padding: 9px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); }
+.game-tutor-context-body h4 { margin: 10px 0 4px; color: var(--ink-700); font-size: 10px; }
+.game-tutor-context-body p, .game-tutor-context-body ul { margin: 4px 0; }
+.game-tutor-context-body ul { padding-left: 17px; }
+.game-tutor-context-body li { overflow-wrap: anywhere; }
+.game-tutor-context-body dl { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; margin: 0; }
+.game-tutor-context-body dl > div { display: contents; }
+.game-tutor-context-body dt { color: var(--ink-500); }
+.game-tutor-context-body dd { margin: 0; color: var(--ink-900); text-align: right; }
+.game-tutor-context-source { margin-top: 7px; padding: 6px 7px; border-radius: 6px; background: var(--teal-soft); }
+.game-tutor-context-source summary { overflow-wrap: anywhere; color: var(--ink-700); }
+.game-tutor-context-source summary small { display: block; color: var(--ink-500); }
+.game-tutor-context-source .chat-message-text { margin-top: 6px; color: var(--ink-900); }
+.game-tutor-context-source .chat-message-text > p { margin: 4px 0; }
 .game-tutor-privacy { display: block; margin-top: 8px; color: var(--ink-500); font-size: 10px; line-height: 1.4; }
 .chat-message-text { min-width: 0; }
 .chat-message-text > p { white-space: pre-wrap; overflow-wrap: anywhere; }

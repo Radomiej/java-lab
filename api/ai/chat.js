@@ -22,7 +22,7 @@ export default async function handler(request, response) {
   let body = request.body;
   try {
     if (typeof body === 'string') body = JSON.parse(body);
-    if (Buffer.byteLength(JSON.stringify(body ?? {})) > 262144) return response.status(413).json({ message: 'Zapytanie jest zbyt duże.' });
+    if (Buffer.byteLength(JSON.stringify(body ?? {})) > 524288) return response.status(413).json({ message: 'Zapytanie jest zbyt duże.' });
   } catch { return response.status(400).json({ message: 'Nieprawidłowy JSON.' }); }
   active++; count++;
   try {
