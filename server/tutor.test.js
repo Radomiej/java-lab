@@ -26,7 +26,7 @@ function mockFetch({ response = successfulResponse(), count = 700, onRequest } =
 }
 afterEach(() => vi.restoreAllMocks());
 
-it('uses OpenAI GPT-6 Luna and returns a direct one-shot answer with usage', async () => {
+it('uses OpenAI GPT-6 Luna and returns a direct answer with usage', async () => {
   let request;
   const fetchImpl = mockFetch({
     response: successfulResponse(undefined, { input_tokens: 812, output_tokens: 34, total_tokens: 846, input_tokens_details: { cached_tokens: 512, cache_write_tokens: 0 } }),
@@ -67,18 +67,43 @@ it('parses OpenAI function calls only when code edits were enabled', async () =>
   expect(request.tool_choice).toBe('auto');
 });
 
-it('searches the local Java Lab documentation with BM25 only when requested', async () => {
+it('searches local Java Lab documentation by default and supports opting out', async () => {
   let request;
   const fetchImpl = mockFetch({ onRequest: (url, body) => { if (url.endsWith('/responses')) request = body; } });
   const handler = createTutorHandler({ apiKey: 'secret-test-key', fetchImpl });
-  const result = await handler({ messages: [{ role: 'user', content: 'Jak działa TopDownCharacterController2D i run?' }], project, includeDocs: true });
+  const result = await handler({ messages: [{ role: 'user', content: 'Jak działa TopDownCharacterController2D i run?' }], project });
 
   expect(result.status).toBe(200);
   expect(result.body.context.docsEnabled).toBe(true);
   expect(result.body.context.docs.length).toBeGreaterThan(0);
+  expect(request.tools.map(tool => tool.name)).toContain('search_java_docs');
   expect(JSON.stringify(request.input)).toContain('wyszukane BM25');
   const withoutDocs = await handler({ messages, project, includeDocs: false });
   expect(withoutDocs.body.context.docs).toEqual([]);
+});
+
+it('executes OpenAI documentation tool calls and resumes the Luna response with grounded results', async () => {
+  const first = successfulResponse([{ type: 'function_call', call_id: 'search_1', name: 'search_java_docs', arguments: JSON.stringify({ query: 'PlatformerCharacterController2D jump isGrounded' }) }], { input_tokens: 20, output_tokens: 5, total_tokens: 25 });
+  const final = successfulResponse(undefined, { input_tokens: 30, output_tokens: 10, total_tokens: 40 });
+  const requests = [];
+  let generationIndex = 0;
+  let countCalls = 0;
+  const fetchImpl = vi.fn(async (url, options) => {
+    const body = JSON.parse(options.body);
+    if (url.endsWith('/responses/input_tokens')) { countCalls += 1; return jsonResponse({ input_tokens: 700 }); }
+    requests.push(body);
+    return jsonResponse(generationIndex++ === 0 ? first : final);
+  });
+  const handler = createTutorHandler({ apiKey: 'secret-test-key', fetchImpl });
+  const result = await handler({ messages: [{ role: 'user', content: 'Jak zrobić skok w platformówce?' }] });
+
+  expect(result.status).toBe(200);
+  expect(requests).toHaveLength(2);
+  expect(requests[1].input.some(item => item.type === 'function_call_output' && item.call_id === 'search_1')).toBe(true);
+  expect(JSON.stringify(requests[1].input)).toContain('PlatformerCharacterController2D');
+  expect(result.body.context.docs.some(doc => doc.title.includes('PlatformerCharacterController2D'))).toBe(true);
+  expect(countCalls).toBe(2);
+  expect(result.body.context).toMatchObject({ inputTokens: 50, contextTokens: 700, outputTokens: 15, totalTokens: 65 });
 });
 
 it('trims older conversation turns to keep the exact input below the hard cap', async () => {

@@ -14,11 +14,15 @@ const number = value => new Intl.NumberFormat('pl-PL').format(Number(value) || 0
 
 function ContextDetails({ context }) {
   const input = Number(context.inputTokens) || 0;
+  const contextInput = Number(context.contextTokens ?? input) || 0;
   const cached = Number(context.cachedTokens) || 0;
   const cachePercent = input ? Math.round(cached / input * 100) : 0;
+  const inputPercent = context.limit ? Math.min(100, Math.round(contextInput / context.limit * 100)) : 0;
+  const sources = [...new Set((context.docs ?? []).map(doc => doc.source))];
   return <details className="game-tutor-context">
     <summary>Kontekst: {number(input)} / {number(context.limit)} tokenów · cache: {number(cached)}</summary>
     <div className="game-tutor-context-body">
+      <div className="game-tutor-context-meter"><div><strong>Zużycie kontekstu</strong><span>{inputPercent}%</span></div><progress max="100" value={inputPercent} aria-label={`Zużycie kontekstu ${inputPercent}%`} /><small>{number(contextInput)} z {number(context.limit)} tokenów</small></div>
       <dl>
         <div><dt>Wejście</dt><dd>{number(input)} tokenów</dd></div>
         <div><dt>Cache odczytany</dt><dd>{number(cached)} ({cachePercent}%)</dd></div>
@@ -30,9 +34,10 @@ function ContextDetails({ context }) {
       {context.projectFiles?.length
         ? <ul>{context.projectFiles.map(file => <li key={file.name}><code>{file.name}</code> · {number(file.characters)} znaków</li>)}</ul>
         : <p>Kod projektu nie został dołączony.</p>}
-      <h4>Dokumentacja</h4>
+      <h4>Źródła dokumentacji ({context.docs?.length ?? 0})</h4>
       {!context.docsEnabled && <p>Wyszukiwanie dokumentacji było wyłączone.</p>}
-      {context.docsEnabled && !context.docs?.length && <p>BM25 nie znalazł pasujących fragmentów.</p>}
+      {context.docsEnabled && !context.docs?.length && <p>Wyszukiwanie narzędziowe nie zwróciło pasujących fragmentów.</p>}
+      {sources.length > 0 && <p className="game-tutor-context-sources">{sources.map(source => <span key={source}>{source}</span>)}</p>}
       {context.docs?.map((doc, index) => <details className="game-tutor-context-source" key={`${doc.source}-${doc.title}-${index}`}>
         <summary>{doc.title} <small>{doc.source}</small></summary>
         <ChatMessage text={doc.excerpt} />
@@ -47,7 +52,7 @@ export default function GameTutor({ project, projectRevision, onApply, loadConfi
   const [refresh, setRefresh] = useState(0);
   const [question, setQuestion] = useState('');
   const [includeCode, setIncludeCode] = useState(false);
-  const [includeDocs, setIncludeDocs] = useState(false);
+  const [includeDocs, setIncludeDocs] = useState(true);
   const [messages, setMessages] = useState([]);
   const [proposals, setProposals] = useState([]);
   const [snapshot, setSnapshot] = useState(null);
@@ -147,7 +152,7 @@ export default function GameTutor({ project, projectRevision, onApply, loadConfi
           </article>)}
           {draft && !draft.trimStart().startsWith('{') && <article><strong>Tutor</strong><ChatMessage text={draft} />{!busy && <small>Odpowiedź częściowa</small>}</article>}
           {busy && !draft && <TutorTyping />}
-          {busy && <small className="tutor-stream-status" role="status">{phase === 'editing' ? 'Model przygotowuje propozycje zmian…' : phase === 'connecting' ? 'Liczenie kontekstu i łączenie z OpenAI…' : phase === 'thinking' ? 'Model pracuje nad odpowiedzią…' : 'Odbieranie odpowiedzi…'}</small>}
+          {busy && <small className="tutor-stream-status" role="status">{phase === 'editing' ? 'Model przygotowuje propozycje zmian…' : phase === 'searching' ? 'Tutor przeszukuje dokumentację silnika…' : phase === 'connecting' ? 'Liczenie kontekstu i łączenie z OpenAI…' : phase === 'thinking' ? 'Model pracuje nad odpowiedzią…' : 'Odbieranie odpowiedzi…'}</small>}
         </div>
         {!messages.length && <div className="game-tutor-welcome"><TutorAvatar /><h3>Co chcesz zbudować?</h3><p>Zapytaj o Javę, silnik gry lub swój projekt.</p></div>}
         {proposals.map(proposal => <article className="game-tutor-proposal" key={proposal.path}><h3>{proposal.operation === 'delete' ? 'Usuń' : Object.hasOwn(project.files, proposal.path) ? 'Zmień' : 'Dodaj'}: {proposal.path}</h3><p>{proposal.reason}</p>{proposal.operation !== 'delete' && Object.hasOwn(project.files, proposal.path) && <p>Zastosowanie zaktualizuje ten plik.</p>}<TutorProposalPreview proposal={proposal} /><button className="button button--primary" type="button" onClick={() => apply(proposal)}>{proposal.operation === 'delete' ? 'Usuń' : 'Zastosuj'} {proposal.path}</button></article>)}
@@ -157,7 +162,7 @@ export default function GameTutor({ project, projectRevision, onApply, loadConfi
         <div className="game-tutor-compose"><label className="sr-only" htmlFor="tutor-question">Twoje pytanie</label><textarea ref={questionRef} id="tutor-question" maxLength={8000} title="Enter — wyślij; Shift+Enter — nowa linia" onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); if (!event.repeat) event.currentTarget.form?.requestSubmit(); } }} value={question} onChange={event => setQuestion(event.target.value)} placeholder="Napisz wiadomość…" /><button className="game-tutor-send" aria-label="Wyślij pytanie" title="Wyślij wiadomość" disabled={busy || !config?.configured || !question.trim()}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6" /></svg></button></div>
         <div className="game-tutor-compose-options"><span className="game-tutor-model">GPT-6 Luna</span><label title="Pozwól tutorowi proponować zmiany plików do zatwierdzenia"><input type="checkbox" checked={includeCode} onChange={event => setIncludeCode(event.target.checked)} disabled={busy} /><span>Edytuj kod</span></label><label title="Wyszukaj pasujące fragmenty dokumentacji algorytmem BM25 i pokaż je w kontekście odpowiedzi"><input type="checkbox" checked={includeDocs} onChange={event => setIncludeDocs(event.target.checked)} disabled={busy} /><span>Szukaj w dokumentacji</span></label></div>
         {busy && <div className="game-tutor-actions"><button className="button button--ghost" type="button" onClick={cancel}>Anuluj</button></div>}
-        <small className="game-tutor-privacy">Wiadomości i pliki projektu trafiają do OpenAI; aplikacja nie zapisuje rozmów. Standardowe logi nadużyć OpenAI mogą być przechowywane do 30 dni. Dokumentacja jest dołączana tylko po zaznaczeniu opcji wyszukiwania.</small>
+        <small className="game-tutor-privacy">Wiadomości i pliki projektu trafiają do OpenAI; aplikacja nie zapisuje rozmów. Standardowe logi nadużyć OpenAI mogą być przechowywane do 30 dni. Wyszukiwanie dokumentacji jest domyślnie włączone.</small>
       </form>
     </div>}
   </section>;
