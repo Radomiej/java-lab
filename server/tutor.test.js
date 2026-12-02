@@ -42,6 +42,7 @@ it('uses OpenAI GPT-6 Luna and returns a direct answer with usage', async () => 
   expect(request.store).toBe(false);
   expect(request.input.at(-1)).toEqual(messages[0]);
   expect(JSON.stringify(request.input)).toContain('GameMain.java');
+  expect(JSON.stringify(request.input)).toContain('1: class GameMain extends Game {}');
   expect(fetchImpl.mock.calls.map(([url]) => url)).toEqual([
     'https://api.openai.com/v1/responses/input_tokens',
     'https://api.openai.com/v1/responses',
@@ -80,6 +81,19 @@ it('searches local Java Lab documentation by default and supports opting out', a
   expect(JSON.stringify(request.input)).toContain('wyszukane BM25');
   const withoutDocs = await handler({ messages, project, includeDocs: false });
   expect(withoutDocs.body.context.docs).toEqual([]);
+});
+
+it('matches documentation API members when the query uses dotted or camel-case names', async () => {
+  let request;
+  const fetchImpl = mockFetch({ onRequest: (url, body) => { if (url.endsWith('/responses')) request = body; } });
+  const result = await createTutorHandler({ apiKey: 'secret-test-key', fetchImpl })({
+    messages: [{ role: 'user', content: 'Jak użyć PlatformerCharacterController2D.jump?' }],
+  });
+
+  expect(result.status).toBe(200);
+  expect(result.body.context.docs.some(doc => doc.title.includes('PlatformerCharacterController2D'))).toBe(true);
+  expect(JSON.stringify(request.input)).toContain('controller.jump');
+  expect(JSON.stringify(request.input)).toContain('controller.jump()');
 });
 
 it('executes OpenAI documentation tool calls and resumes the Luna response with grounded results', async () => {
@@ -151,4 +165,34 @@ it('sanitizes upstream and token-count failures', async () => {
   const countResult = await createTutorHandler({ apiKey: 'secret-test-key', fetchImpl: countFailure })({ messages });
   expect(countResult.status).toBe(502);
   expect(countResult.body.message).toContain('Licznik kontekstu OpenAI');
+});
+
+it('reports token-count connection failures safely and applies one overall request deadline', async () => {
+  const unavailable = await createTutorHandler({ apiKey: 'secret-test-key', fetchImpl: async () => { throw new TypeError('network details'); } })({ messages });
+  expect(unavailable.status).toBe(502);
+  expect(unavailable.body.message).toContain('usługą liczenia kontekstu');
+  expect(JSON.stringify(unavailable)).not.toContain('network details');
+
+  const timedFetch = vi.fn((_url, options) => new Promise((_, reject) => {
+    options.signal.addEventListener('abort', () => reject(options.signal.reason), { once: true });
+  }));
+  const timed = await createTutorHandler({ apiKey: 'secret-test-key', requestTimeoutMs: 10, fetchImpl: timedFetch })({ messages });
+  expect(timed.status).toBe(504);
+  expect(timedFetch).toHaveBeenCalledOnce();
+});
+
+
+it('keeps physical line numbers for blank lines, CRLF and the final empty line', async () => {
+  let request;
+  const fetchImpl = mockFetch({ onRequest: (url, body) => { if (url.endsWith('/responses')) request = body; } });
+  await createTutorHandler({ apiKey: 'key', fetchImpl })({ messages, project: { ...project, files: { 'GameMain.java': 'first\r\n\r\nlast\r\n' } } });
+  const snapshot = request.input.find(item => item.content?.includes('Bieżący snapshot'));
+  expect(snapshot.content).toContain('1: first\n2: \n3: last\n4: ');
+  expect(snapshot.content).toContain('nie kopiuj');
+});
+
+
+it('retrieves game genre guides as grounded documentation', async () => {
+  const result = await createTutorHandler({ apiKey: 'key', fetchImpl: mockFetch() })({ messages: [{ role: 'user', content: 'Point and click' }] });
+  expect(result.body.context.docs.some(doc => doc.source === 'docs/game-genres.md')).toBe(true);
 });

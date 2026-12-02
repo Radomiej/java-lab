@@ -12,7 +12,7 @@ beforeEach(()=>{
 afterEach(()=>{cleanup();delete HTMLDialogElement.prototype.showModal;delete HTMLDialogElement.prototype.close;});
 
 it('covers every built-in class with an explanation and example',()=>{
-  expect(engineGuide.map(item=>`${item.name}.java`).sort()).toEqual(Object.keys(gameEngineRuntimeFiles).sort());
+  expect(engineGuide.filter(item=>item.group!=='Playground').map(item=>`${item.name}.java`).sort()).toEqual(Object.keys(gameEngineRuntimeFiles).sort());
   for(const item of engineGuide){expect(item.description.length).toBeGreaterThan(30);expect(item.example).toBeTruthy();}
 });
 it('opens from the book, searches the API and restores focus on close',()=>{
@@ -54,4 +54,17 @@ it('highlights identifiers without splitting Polish words', () => {
   expect(container).toHaveTextContent('Każdy obiekt ma dx i dy. Pozycja Slime’a.');
   expect(Array.from(container.querySelectorAll('.pilot-term'), term => term.textContent))
     .toEqual(['dx', 'dy', 'Slime']);
+});
+
+
+it('opens game genre guides from documentation and returns to API', () => {
+  render(<EngineGuide />);
+  fireEvent.click(screen.getByRole('button', { name: 'Dokumentacja silnika' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Jak tworzyć gry' }));
+  for (const title of ['Platformówka', 'Action RPG', 'Survival arena', 'Point and click']) {
+    expect(screen.getByRole('heading', { name: title })).toBeInTheDocument();
+  }
+  expect(document.querySelector('pre').textContent).toContain('Collider2D');
+  fireEvent.click(screen.getByRole('button', { name: 'Komponenty i API' }));
+  expect(screen.queryByRole('heading', { name: 'Point and click' })).not.toBeInTheDocument();
 });

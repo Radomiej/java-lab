@@ -1,3 +1,4 @@
+import {gameGenreGuides} from './gameGenreGuides.js';
 // @vitest-environment node
 import {it, expect} from 'vitest';
 import {readFileSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync} from 'node:fs';
@@ -57,5 +58,23 @@ it('przykład „Pierwsza gra" z przewodnika kompiluje się z silnikiem', () => 
     expect(name, 'brak klasy publicznej w bloku').toBeTruthy();
     files[`${name}.java`] = 'import engine.*;\n' + block;
   }
+  expect(() => compileJava(files)).not.toThrow();
+}, 120000);
+
+
+it('genre guide platform controls, wave spawner and animation compile against the actual Java SDK', () => {
+  const platformer = gameGenreGuides.find(guide => guide.id === 'platformer');
+  const survival = gameGenreGuides.find(guide => guide.id === 'survival');
+  const [playerSetup, playerInput] = platformer.steps[1].code.split('// Własna klasa PlayerInput extends Component:');
+  const files = {
+    ...gameEngineRuntimeFiles,
+    'GameMain.java': `import engine.*; public class GameMain extends Game {
+      public void onCreate() { ${platformer.steps[0].code} ${playerSetup}
+        createObject("Round").addComponent(new RoundManager(player)); ${survival.steps[3].code}
+      }
+    }`,
+    'PlayerInput.java': `import engine.*; public class PlayerInput extends Component { ${playerInput} }`,
+    'RoundManager.java': `import engine.*; public class RoundManager extends Component { ${survival.steps[1].code} }`,
+  };
   expect(() => compileJava(files)).not.toThrow();
 }, 120000);

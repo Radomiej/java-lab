@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { engineGuide } from '../src/data/engineGuide.js';
+import { gameGenreGuides } from '../src/data/gameGenreGuides.js';
 
 const textSources = [
+  { path: '../docs/game-genres.md', source: 'docs/game-genres.md' },
   { path: '../docs/game-engine.md', source: 'docs/game-engine.md' },
   { path: '../docs/playground-przewodnik.md', source: 'docs/playground-przewodnik.md' },
   { path: '../docs/gamedev-learning-path-v3.md', source: 'docs/gamedev-learning-path-v3.md' },
@@ -80,14 +82,25 @@ for (const [name, entry] of Object.entries(catalog)) {
   );
 }
 
+for (const guide of gameGenreGuides) {
+  for (const step of guide.steps) addDocument('src/data/gameGenreGuides.js', `${guide.title} · ${step.title}`, `${guide.description}\n${step.text}\n${step.code ?? ''}\nEfekt: ${step.effect}`);
+}
 for (const source of textSources) indexMarkdown(source);
 
 function tokenize(value) {
   const normalized = String(value ?? '')
     .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .toLocaleLowerCase('pl');
-  return normalized.match(/[\p{L}\p{N}_$#.]+/gu) ?? [];
+    .replace(/\p{Diacritic}/gu, '');
+  // Keep full API identifiers for exact searches, while also indexing their
+  // punctuation- and camel-case-separated parts (e.g. controller.jump).
+  const identifiers = normalized.match(/[\p{L}\p{N}_$#.]+/gu) ?? [];
+  return identifiers.flatMap(identifier => {
+    const separated = identifier
+      .replace(/([a-z\p{N}])([A-Z])/gu, '$1 $2')
+      .replace(/([A-Z])([A-Z][a-z])/gu, '$1 $2')
+      .replace(/[.$#]+/g, ' ');
+    return [identifier.toLocaleLowerCase('pl'), ...(separated.match(/[\p{L}\p{N}_]+/gu) ?? []).map(term => term.toLocaleLowerCase('pl'))];
+  });
 }
 
 const indexedDocs = docs.map(doc => {
@@ -103,6 +116,7 @@ for (const doc of indexedDocs) {
 const averageLength = indexedDocs.reduce((sum, doc) => sum + doc.length, 0) / Math.max(1, indexedDocs.length);
 
 const sourceFiles = [
+  { path: '../src/data/gameGenreGuides.js', source: 'src/data/gameGenreGuides.js' },
   { path: engineGuideSource, source: 'src/data/engineGuide.js' },
   { path: catalogSource, source: 'shared/lab-game-v2/editor/api-catalog.json' },
   ...textSources,
@@ -136,7 +150,9 @@ export function searchJavaDocs(query, { limit = 6 } = {}) {
   return ranked.slice(0, count).map(({ doc, score }) => ({
     source: doc.source,
     title: doc.title,
-    excerpt: doc.text.slice(0, 1400),
+    // Chunks are capped at 1600 chars when indexed; preserve the complete
+    // chunk so signatures and the end of code examples are not cut off.
+    excerpt: doc.text,
     score: Math.round(score * 1000) / 1000,
   }));
 }

@@ -2,7 +2,8 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "functions": {
     "api/ai/*.js": {
-      "includeFiles": "{docs/*.md,shared/lab-game-v2/*.md,shared/lab-game-v2/editor/api-catalog.json,src/data/engineGuide.js}"
+      "includeFiles": "{docs/*.md,shared/lab-game-v2/*.md,shared/lab-game-v2/editor/api-catalog.json,src/data/engineGuide.js}",
+      "maxDuration": 60
     }
   }
 }

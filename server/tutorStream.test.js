@@ -27,3 +27,9 @@ it('delivers live events before the final answer and rejects missing completion'
  expect(events).toEqual([{type:'delta',text:'Kamera'}]);expect(result.message).toBe('Kamera');
  await expect(readTutorStream(response('data: {"type":"delta","text":"partial"}\n\n'))).rejects.toThrow('nie została ukończona');
 });
+
+it('identifies an output limit instead of advising an identical retry', async () => {
+ const event={type:'response.incomplete',response:{status:'incomplete',incomplete_details:{reason:'max_output_tokens'}}};
+ await expect(readOpenAIResponse(response('data: '+JSON.stringify(event)+'\n\n'))).rejects.toThrow(/krótszy|jednym pliku/);
+ await expect(readOpenAIResponse(new Response(JSON.stringify(event.response),{headers:{'Content-Type':'application/json'}}))).rejects.toThrow(/krótszy|jednym pliku/);
+});

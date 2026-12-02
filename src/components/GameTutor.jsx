@@ -60,6 +60,7 @@ export default function GameTutor({ project, projectRevision, onApply, loadConfi
   const [error, setError] = useState('');
   const [draft, setDraft] = useState('');
   const [phase, setPhase] = useState('connecting');
+  const draftRef = useRef('');
   const lastRequest = useRef(null);
   const pending = useRef(null);
   const conversationRef = useRef(null);
@@ -77,10 +78,21 @@ export default function GameTutor({ project, projectRevision, onApply, loadConfi
     return () => { alive = false; pending.current?.abort(); };
   }, [loadConfig, refresh, open]);
 
+  function keepPartialReply() {
+    // Leave room for the interruption marker within the server's 8000-character message limit.
+    const content = draftRef.current.length > 7500 ? `${draftRef.current.slice(0, 7500)}\n[Fragment skrócony.]` : draftRef.current;
+    if (content.trim() && !content.trimStart().startsWith('{')) {
+      setMessages(items => [...items, { role: 'assistant', content, interrupted: true }]);
+    }
+    draftRef.current = '';
+    setDraft('');
+  }
+
   const model = config?.model || 'gpt-6-luna';
   function close() {
     pending.current?.abort();
     pending.current = null;
+    keepPartialReply();
     setBusy(false);
     setOpen(false);
     requestAnimationFrame(() => launcherRef.current?.focus());
@@ -89,34 +101,35 @@ export default function GameTutor({ project, projectRevision, onApply, loadConfi
   async function ask(event, retry = false) {
     event.preventDefault();
     const text = retry ? lastRequest.current?.text : question.trim();
-    if (busy || !config?.configured || !model || !text) return;
+    if (pending.current || busy || !config?.configured || !model || !text) return;
     const history = retry
       ? lastRequest.current.history
-      : [...messages.map(({ role, content }) => ({ role, content })), { role: 'user', content: text }].slice(-19);
+      : [...messages, { role: 'user', content: text }].slice(-19);
     lastRequest.current = { text, history };
     const currentSnapshot = { project: structuredClone(project), revision: projectRevision };
     const controller = new AbortController();
     pending.current = controller;
-    setDraft(''); setPhase('connecting'); setBusy(true); setError(''); setProposals([]); setMessages(history); setQuestion('');
+    draftRef.current = ''; setDraft(''); setPhase('connecting'); setBusy(true); setError(''); setProposals([]); setMessages(history); setQuestion('');
     requestAnimationFrame(() => questionRef.current?.focus());
     try {
-      const answer = await sendMessage({ model, messages: history, project: currentSnapshot.project, allowEdits: includeCode, includeDocs }, {
+      const answer = await sendMessage({ model, messages: history.map(({ role, content, interrupted }) => ({ role, content: interrupted ? `${content}\n\n[Odpowiedź tutora została przerwana w tym miejscu.]` : content })), project: currentSnapshot.project, allowEdits: includeCode, includeDocs }, {
         signal: controller.signal,
         onEvent: event => {
-          if (controller.signal.aborted) return;
-          if (event.type === 'delta') { setDraft(value => value + event.text); setPhase('responding'); }
+          if (controller.signal.aborted || pending.current !== controller) return;
+          if (event.type === 'delta') { draftRef.current += event.text; setDraft(draftRef.current); setPhase('responding'); }
           else if (event.type === 'status') setPhase(event.phase);
         },
       });
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || pending.current !== controller) return;
+      if (typeof answer?.message !== 'string' || !answer.message.trim()) throw new Error('Tutor zwrócił pustą odpowiedź. Spróbuj ponownie.');
       const valid = validateProposals(answer.proposals ?? []);
       if (!includeCode && valid.length) throw new Error('Włącz „Edytuj kod”, aby otrzymać propozycje zmian.');
-      setDraft('');
+      draftRef.current = ''; setDraft('');
       setSnapshot(currentSnapshot);
       setMessages([...history, { role: 'assistant', content: answer.message, context: answer.context }]);
       setProposals(valid);
     } catch (e) {
-      if (!controller.signal.aborted) setError(e.message);
+      if (!controller.signal.aborted && pending.current === controller) { keepPartialReply(); setError(e.message); }
     } finally {
       if (pending.current === controller) {
         pending.current = null;
@@ -126,7 +139,7 @@ export default function GameTutor({ project, projectRevision, onApply, loadConfi
     }
   }
 
-  function cancel() { pending.current?.abort(); pending.current = null; setBusy(false); requestAnimationFrame(() => questionRef.current?.focus()); }
+  function cancel() { pending.current?.abort(); pending.current = null; keepPartialReply(); setBusy(false); requestAnimationFrame(() => questionRef.current?.focus()); }
 
   async function apply(proposal) {
     try {
@@ -145,12 +158,13 @@ export default function GameTutor({ project, projectRevision, onApply, loadConfi
         {!config && !error && <p role="status">Ładowanie korepetytora…</p>}
         {config && !config.configured && <p role="status">Korepetytor jest niedostępny. Skonfiguruj OPENAI_API_KEY po stronie backendu.</p>}
         <div className="game-tutor-history" aria-live="polite">
-          {messages.map((message, index) => <article key={index}>
+          {messages.map((message, index) => <article key={index} data-role={message.role}>
             <strong>{message.role === 'user' ? 'Ty' : 'Tutor'}</strong>
             <ChatMessage text={message.content} />
+            {message.interrupted && <small>Odpowiedź częściowa — przerwano</small>}
             {message.role === 'assistant' && message.context && <ContextDetails context={message.context} />}
           </article>)}
-          {draft && !draft.trimStart().startsWith('{') && <article><strong>Tutor</strong><ChatMessage text={draft} />{!busy && <small>Odpowiedź częściowa</small>}</article>}
+          {draft && !draft.trimStart().startsWith('{') && <article data-role="assistant"><strong>Tutor</strong><ChatMessage text={draft} />{!busy && <small>Odpowiedź częściowa</small>}</article>}
           {busy && !draft && <TutorTyping />}
           {busy && <small className="tutor-stream-status" role="status">{phase === 'editing' ? 'Model przygotowuje propozycje zmian…' : phase === 'searching' ? 'Tutor przeszukuje dokumentację silnika…' : phase === 'connecting' ? 'Liczenie kontekstu i łączenie z OpenAI…' : phase === 'thinking' ? 'Model pracuje nad odpowiedzią…' : 'Odbieranie odpowiedzi…'}</small>}
         </div>
