@@ -196,3 +196,36 @@ it('retrieves game genre guides as grounded documentation', async () => {
   const result = await createTutorHandler({ apiKey: 'key', fetchImpl: mockFetch() })({ messages: [{ role: 'user', content: 'Point and click' }] });
   expect(result.body.context.docs.some(doc => doc.source === 'docs/game-genres.md')).toBe(true);
 });
+
+
+it('places the current project after stale conversation and states read access even when edits are off', async () => {
+ let request;
+ const result = await createTutorHandler({ apiKey: 'key', fetchImpl: mockFetch({ onRequest: (url, body) => { if (url.endsWith('/responses')) request = body; } }) })({
+  allowEdits:false, project:{...project, files:{'GameMain.java':'class GameMain extends Game { /* CURRENT */ }'}},
+  messages:[{role:'user',content:'Pomóż'},{role:'assistant',content:'Nie mam dostępu do plików. Wklej kod.'},{role:'user',content:'Odczytaj aktualny kod'}]
+ });
+ expect(result.status).toBe(200);
+ const stale = request.input.findIndex(item => item.content.includes('Nie mam dostępu'));
+ const current = request.input.findIndex(item => item.content.includes('CURRENT'));
+ expect(current).toBeGreaterThan(stale);
+ expect(request.input.at(-1).content).toBe('Odczytaj aktualny kod');
+ expect(request.instructions).toContain('Odczyt kodu działa niezależnie');
+ expect(request.instructions).toContain('Nie proś o wklejenie');
+ expect(request.tools.some(tool=>tool.name==='propose_project_files')).toBe(false);
+});
+
+it('forces an explicitly requested documentation search once, then allows a final answer', async () => {
+ const requests=[]; let turn=0;
+ const actualFetch=async(url,options)=>{
+  if(url.endsWith('/input_tokens'))return jsonResponse({input_tokens:700});
+  requests.push(JSON.parse(options.body));
+  return jsonResponse(turn++===0 ? successfulResponse([{type:'function_call',name:'search_java_docs',call_id:'docs',arguments:JSON.stringify({query:'Projectile2D InputManager'})}]) : successfulResponse());
+ };
+ await createTutorHandler({apiKey:'key',fetchImpl:actualFetch})({project,allowEdits:true,messages:[{role:'user',content:'przeszukaj bazę'}]});
+ expect(requests[0].tool_choice).toEqual({type:'function',name:'search_java_docs'});
+ expect(requests[1].tool_choice).toBe('auto');
+ expect(requests[0].instructions).toContain('kontynuuj');
+ const disabled=[];
+ await createTutorHandler({apiKey:'key',fetchImpl:mockFetch({onRequest:(url,body)=>{if(url.endsWith('/responses'))disabled.push(body);}})})({project,includeDocs:false,messages:[{role:'user',content:'przeszukaj bazę'}]});
+ expect(disabled[0].tools).toBeUndefined();
+});
