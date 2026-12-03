@@ -42,6 +42,8 @@ export default function GamePreview({ runner }) {
   const fullscreenButtonRef = useRef(null);
   useEffect(() => {
     if (!fullscreen) return;
+    const fullscreenHost = panelRef.current?.parentElement;
+    fullscreenHost?.classList.add('game-preview-host--fullscreen');
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     canvasRef.current?.focus();
@@ -55,7 +57,7 @@ export default function GamePreview({ runner }) {
       }
     };
     document.addEventListener('keydown',onKey);
-    return () => {document.body.style.overflow=previousOverflow; document.removeEventListener('keydown',onKey); fullscreenButtonRef.current?.focus();};
+    return () => {fullscreenHost?.classList.remove('game-preview-host--fullscreen');document.body.style.overflow=previousOverflow; document.removeEventListener('keydown',onKey); fullscreenButtonRef.current?.focus();};
   },[fullscreen]);
   useEffect(() => {
     const stage = stageRef.current;

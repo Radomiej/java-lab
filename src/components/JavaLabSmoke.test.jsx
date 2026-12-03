@@ -92,8 +92,10 @@ describe("Java Lab workspace", () => {
     const canvas=document.querySelector('.game-canvas');
     fireEvent.click(screen.getByRole('button',{name:'Pełny ekran gry'}));
     expect(screen.getByRole('dialog',{name:'Podgląd gry'})).toContainElement(canvas);
+    expect(document.querySelector('.game-preview').parentElement).toHaveClass('game-preview-host--fullscreen');
     fireEvent.keyDown(document,{key:'Escape'});
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(document.querySelector('.game-preview').parentElement).not.toHaveClass('game-preview-host--fullscreen');
     expect(document.querySelector('.game-canvas')).toBe(canvas);
   });
   it("renders the first lesson and its primary actions", () => {

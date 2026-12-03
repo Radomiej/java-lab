@@ -17,6 +17,23 @@ public class UITransform extends Component {
  'ShapeRenderer.java': `package engine;
 public class ShapeRenderer extends Component {public double width,height;public String color,space="world",shape="rect";public double radius=16;public int layer,order;public static ShapeRenderer circle(double radius,String color){if(!Double.isFinite(radius)||radius<0)throw new IllegalArgumentException("Niepoprawny promien");ShapeRenderer r=new ShapeRenderer(radius*2,radius*2,color);r.shape="circle";r.radius=radius;return r;}public ShapeRenderer(){this(32,32,"#76b9f2");}public ShapeRenderer(double width,double height,String color){this.width=width;this.height=height;this.color=color;}}
 `,
+ 'NinePatch.java': `package engine;
+/** Panel ekranowy z dziewieciu czesci atlasu; UITransform jest opcjonalny. */
+public class NinePatch extends Component {
+ public String space="screen";public int layer,order=-1;public double width,height,border=12;public Assets texture=Assets.UI_PANEL_BLUE;
+ public NinePatch(){this(240,120);}public NinePatch(double width,double height){this.width=width;this.height=height;updateMode="UI";}
+ @Override public void onDrawUI(){UIBounds b=UITransform.bounds(this,width,height);GameCanvas.drawNinePatch(texture.key(),b.centerX(),b.centerY(),b.right-b.left,b.bottom-b.top,border);}
+}
+`,
+ 'FloatingText.java': `package engine;
+/** Unoszacy sie tekst. UI czas dziala rowniez podczas pauzy; po czasie usuwa wlasciciela. */
+public class FloatingText extends TextRenderer {
+ public double remainingLifetime,speedY;
+ public FloatingText(String text){this(text,.8,40);}
+ public FloatingText(String text,double seconds,double rise){super(text,20,"#ffd166");if(!Double.isFinite(seconds)||seconds<=0||!Double.isFinite(rise))throw new IllegalArgumentException("Niepoprawny czas lub dystans");order=100;remainingLifetime=seconds;speedY=-rise/seconds;updateMode="UI";}
+ @Override public void onUpdate(double delta){double dt=Math.min(delta,remainingLifetime);transform.y+=speedY*dt;remainingLifetime=Math.max(0,remainingLifetime-delta);if(remainingLifetime==0)gameObject.destroy();}
+}
+`,
  'TextRenderer.java': `package engine;
 public class TextRenderer extends Component {
  public String text,color,align="center",baseline="middle",space="world";public double fontSize;public int layer,order;
@@ -27,6 +44,8 @@ public class TextRenderer extends Component {
  'Canvas.java': `package engine;
 public final class Canvas {
  public double getWidth(){return GameCanvas.getWidth();}public double getHeight(){return GameCanvas.getHeight();}
+ public void drawLine(double x1,double y1,double x2,double y2){drawLine(x1,y1,x2,y2,"#ffffff",2);}
+ public void drawLine(double x1,double y1,double x2,double y2,String color,double width){GameCanvas.drawLine(x1,y1,x2,y2,color,width);}
  public void drawRect(double x,double y,double width,double height,String color){GameCanvas.drawRect(x,y,width,height,color);}
  public void drawText(String text,double x,double y){GameCanvas.drawText(text,x,y,16,"#ffffff","center","middle");}
  public void drawText(String text,double x,double y,double fontSize,String color){GameCanvas.drawText(text,x,y,fontSize,color,"center","middle");}
@@ -76,6 +95,7 @@ public final class Random {
   'ProgressBar.java': `package engine;
 /** Canvas UI: percentages in [0,100], independent of world camera. */
 public class ProgressBar extends Component {
+ public String space="screen";public int layer,order;
  public double width,height;
  public Assets frame=Assets.UI_BAR_HEALTH_FRAME,track=Assets.UI_BAR_HEALTH_TRACK,fill=Assets.UI_BAR_HEALTH_FILL;
  private double progress;
@@ -90,6 +110,7 @@ public class ProgressBar extends Component {
   'Button.java': `package engine;
 /** Resizable nine-patch button. UI behavior may call activate() from input. */
 public class Button extends Component {
+ public String space="screen";public int layer,order;
  public double width,height;
  public Assets texture=Assets.UI_BUTTON_BLUE;
  public String text="";
@@ -105,7 +126,7 @@ public class Button extends Component {
  public void blur(){focused=false;pointerArmed=false;keyArmed=null;}
  public boolean isFocused(){return focused&&enabled&&gameObject.active&&!gameObject.destroyed;}
  @Override public void onUpdate(double delta){InputManager input=getGame().input;Vector2 p=input.getPointerPosition();UIBounds b=UITransform.bounds(this,width,height);boolean inside=p!=null&&p.x>=b.left&&p.x<=b.right&&p.y>=b.top&&p.y<=b.bottom;if(input.isMousePressed(InputManager.MOUSE_LEFT)){pointerArmed=inside;if(inside){focus();input.consumeMouse(InputManager.MOUSE_LEFT);}}if(input.isMouseReleased(InputManager.MOUSE_LEFT)){if(pointerArmed){input.consumeMouse(InputManager.MOUSE_LEFT);if(inside)activate();}pointerArmed=false;}for(String key:new String[]{"Enter","Space"}){if(focused&&input.isKeyPressed(key)){keyArmed=key;input.consumeKey(key);}if(key.equals(keyArmed)&&input.isKeyReleased(key)){keyArmed=null;if(isFocused()){input.consumeKey(key);activate();}}}}
- @Override public void onDrawUI(){UIBounds b=UITransform.bounds(this,width,height);GameCanvas.drawNinePatch(texture.key(),b.centerX(),b.centerY(),b.right-b.left,b.bottom-b.top,border);GameCanvas.drawText(text,b.centerX(),b.centerY(),16,"#ffffff","center","middle");}
+ @Override public void onDrawUI(){UIBounds b=UITransform.bounds(this,width,height);if(isFocused())GameCanvas.drawRect(b.centerX(),b.centerY(),b.right-b.left+4,b.bottom-b.top+4,"#ffd166");GameCanvas.drawNinePatch(texture.key(),b.centerX(),b.centerY(),b.right-b.left,b.bottom-b.top,border);GameCanvas.drawText(text,b.centerX(),b.centerY(),16,"#ffffff","center","middle");}
 }
 `,
 };

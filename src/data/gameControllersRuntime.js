@@ -51,6 +51,7 @@ public class PlatformerCharacterController2D extends TopDownCharacterController2
         if (!enabled || !isGrounded()) return false;
         verticalSpeed=-jumpSpeed;velocity.y=verticalSpeed;grounded=false;return true;
     }
+    public void resetVerticalMotion(){verticalSpeed=0;velocity.y=0;grounded=false;}
     public boolean isGrounded() { if(created&&gameObject!=null&&gameObject.active&&!gameObject.destroyed)onAfterMove(0);return grounded; }
     @Override public boolean isWalk() { return enabled && !running && velocity.x!=0; }
     @Override public boolean isRunning() { return enabled && running && velocity.x!=0; }
@@ -63,7 +64,8 @@ public class PlatformerCharacterController2D extends TopDownCharacterController2
             for(GameObject other:getGame().physics.queryRadius(gameObject.transform.x,gameObject.transform.y,radius,0x7fffffff)) {
                 Collider2D collider=other.getComponent(Collider2D.class);
                 if(other!=gameObject && other.active && !other.destroyed && collider!=null && collider.enabled
-                    && !collider.isTrigger && getGame().physics.overlaps(gameObject,other)) return true;
+                    && !collider.isTrigger && (collider.mask & requireComponent(Collider2D.class).layer)!=0
+                    && (requireComponent(Collider2D.class).mask & collider.layer)!=0 && getGame().physics.overlaps(gameObject,other)) return true;
             }
             return false;
         } finally { gameObject.transform.y=original; }

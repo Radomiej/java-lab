@@ -5,6 +5,11 @@ import GameDevTerms from './GameDevTerms.jsx';
 import {engineGuide} from '../data/engineGuide.js';
 import {gameEngineRuntimeFiles} from '../data/gameEngineRuntime.js';
 
+it('shows UI examples, screenshots and Java snippets',()=>{
+ render(<EngineGuide/>);fireEvent.click(screen.getByRole('button',{name:'Dokumentacja silnika'}));fireEvent.click(screen.getByRole('button',{name:'UI i przykłady'}));
+ expect(screen.getByRole('heading',{name:'UI: panele, przyciski i napisy'})).toBeTruthy();expect(screen.getAllByRole('img').length).toBe(4);expect(screen.getAllByText(/GameMain.onCreate/).length).toBeGreaterThan(0);
+});
+
 beforeEach(()=>{
   HTMLDialogElement.prototype.showModal=function(){this.open=true;};
   HTMLDialogElement.prototype.close=function(){this.open=false;};

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 // @vitest-environment node
 import { afterEach, expect, it, vi } from 'vitest';
 import { createTutorHandler, getTutorConfig, MAX_TUTOR_INPUT_TOKENS } from './tutor.js';
@@ -109,7 +110,10 @@ it('executes OpenAI documentation tool calls and resumes the Luna response with 
     return jsonResponse(generationIndex++ === 0 ? first : final);
   });
   const handler = createTutorHandler({ apiKey: 'secret-test-key', fetchImpl });
-  const result = await handler({ messages: [{ role: 'user', content: 'Jak zrobić skok w platformówce?' }] });
+  const events = [];
+  const result = await handler({ messages: [{ role: 'user', content: 'Jak zrobić skok w platformówce?' }] }, undefined, event => events.push(event));
+  expect(events.filter(event => event.type === 'tool_call' && event.id === 'search_1').map(event => event.status)).toEqual(['running', 'completed']);
+  expect(events.find(event => event.id === 'search_1' && event.input)?.input.query).toContain('Platformer');
 
   expect(result.status).toBe(200);
   expect(requests).toHaveLength(2);
@@ -228,4 +232,15 @@ it('forces an explicitly requested documentation search once, then allows a fina
  const disabled=[];
  await createTutorHandler({apiKey:'key',fetchImpl:mockFetch({onRequest:(url,body)=>{if(url.endsWith('/responses'))disabled.push(body);}})})({project,includeDocs:false,messages:[{role:'user',content:'przeszukaj bazę'}]});
  expect(disabled[0].tools).toBeUndefined();
+});
+
+it('delivers compilation diagnostics and an actual vision attachment to the provider',async()=>{
+ let request;
+ const fetchImpl=mockFetch({onRequest:(url,body)=>{if(url.endsWith('/responses'))request=body;}});
+ const inspection={sourceKey:createHash('sha256').update(JSON.stringify(Object.entries(project.files))).digest('hex'),compilation:{ok:false,executed:false,diagnostics:[{lineNumber:3,message:'missing semicolon'}]},screenshot:'data:image/jpeg;base64,/9j/AA=='};
+ const result=await createTutorHandler({apiKey:'test',fetchImpl})({messages,project,inspection});
+ expect(result.status).toBe(200);
+ const evidence=request.input.find(item=>Array.isArray(item.content));
+ expect(evidence.content[0].text).toContain('missing semicolon');
+ expect(evidence.content[1]).toMatchObject({type:'input_image',image_url:inspection.screenshot});
 });

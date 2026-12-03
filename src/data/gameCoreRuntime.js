@@ -49,10 +49,35 @@ public final class Bounds {
     public Bounds(double left,double top,double right,double bottom){this.left=left;this.top=top;this.right=right;this.bottom=bottom;}
 }
 `,
+  "ObjectQuery.java": `package engine;
+public final class ObjectQuery {
+ private final Game game;private String name;private Integer layers;private boolean onlyActive;
+ private final java.util.ArrayList<String> tags=new java.util.ArrayList<>();
+ private final java.util.ArrayList<String> anyTags=new java.util.ArrayList<>(),excludedTags=new java.util.ArrayList<>();
+ private final java.util.ArrayList<Class<?>> types=new java.util.ArrayList<>();
+ public ObjectQuery(Game game){if(game==null)throw new IllegalArgumentException("Brak sceny");this.game=game;}
+ public ObjectQuery named(String name){if(name==null)throw new IllegalArgumentException("Brak nazwy");this.name=name;return this;}
+ public ObjectQuery tagged(String... values){for(String tag:values)if(tag==null||tag.trim().isEmpty())throw new IllegalArgumentException("Pusty tag");for(String tag:values)tags.add(tag);return this;}
+ public ObjectQuery anyTag(String... values){for(String tag:values)if(tag==null||tag.trim().isEmpty())throw new IllegalArgumentException("Pusty tag");for(String tag:values)anyTags.add(tag);return this;}
+ public ObjectQuery withoutTag(String... values){for(String tag:values)if(tag==null||tag.trim().isEmpty())throw new IllegalArgumentException("Pusty tag");for(String tag:values)excludedTags.add(tag);return this;}
+ public ObjectQuery with(Class<?>... values){for(Class<?> type:values)if(type==null||!Component.class.isAssignableFrom(type))throw new IllegalArgumentException("Oczekiwano komponentu");for(Class<?> type:values)types.add(type);return this;}
+ public ObjectQuery onLayers(int mask){layers=Layers.combine(mask);return this;}
+ public ObjectQuery activeOnly(){onlyActive=true;return this;}
+ public java.util.ArrayList<GameObject> all(){
+  java.util.ArrayList<GameObject> candidates=!types.isEmpty()?game.getObjectsWith(types.toArray(new Class<?>[0])):!tags.isEmpty()?game.getObjectsWithTag(tags.get(0)):game.getObjects();
+  java.util.ArrayList<GameObject> result=new java.util.ArrayList<>();
+  for(GameObject o:candidates){if(o.destroyed||onlyActive&&!o.active||name!=null&&!name.equals(o.name))continue;boolean matches=true;for(String tag:tags)if(!o.hasTag(tag)){matches=false;break;}if(!anyTags.isEmpty()){boolean any=false;for(String tag:anyTags)if(o.hasTag(tag)){any=true;break;}matches=matches&&any;}for(String tag:excludedTags)if(o.hasTag(tag)){matches=false;break;}Collider2D collider=o.getComponent(Collider2D.class);if(matches&&(layers==null||collider!=null&&(collider.layer&layers)!=0))result.add(o);}
+  result.sort((a,b)->Integer.compare(a.id,b.id));return result;
+ }
+ public GameObject first(){java.util.ArrayList<GameObject> result=all();return result.isEmpty()?null:result.get(0);}
+}
+`,
   "Layers.java": `package engine;
 public final class Layers {
     private Layers() {}
-    public static final int DEFAULT=1,ENEMY=2,PLAYER=4,PROJECTILE=8,PICKUP=16,WALL=32,ALL=0x7fffffff;
+    public static final int NONE=0,DEFAULT=1,ENEMY=2,PLAYER=4,PROJECTILE=8,PICKUP=16,WALL=32,ALL=0x7fffffff;
+    public static int bit(int index){if(index<0||index>30)throw new IllegalArgumentException("Indeks warstwy musi byc 0-30");return 1<<index;}
+    public static int combine(int... masks){int result=0;for(int mask:masks){if(mask<0)throw new IllegalArgumentException("Maska musi byc nieujemna");result|=mask;}return result;}
 }
 `,
   "CharacterController2D.java": `package engine;
@@ -150,6 +175,10 @@ public class Game {
     public final InputManager input=new InputManager();
     public final Canvas canvas=new Canvas();
     public final Audio audio=new Audio();
+    public final ObjectQuery query(){return new ObjectQuery(this);}
+    public final java.util.ArrayList<GameObject> findAll(String name){return query().named(name).all();}
+    public final java.util.ArrayList<GameObject> getObjectsInLayer(int mask){return query().onLayers(mask).all();}
+    public final Vector2 getPointerWorldPosition(){Vector2 p=input.getPointerPosition();if(p==null)return null;Vector2 v=getCameraView();return new Vector2(p.x+v.x,p.y+v.y);}
     public final Vector2 getCameraView(){for(GameObject o:getObjects()){Camera2D c=o.getComponent(Camera2D.class);if(o.active&&!o.destroyed&&c!=null&&c.enabled)return c.getView();}return new Vector2();}
     public final Physics2D physics=new Physics2D(this);
     public final Random random=new Random(1);
@@ -214,13 +243,18 @@ public class Game {
             }
             for(GameObject o:snapshot)for(Button b:o.getComponents(Button.class))if(!b.enabled||!o.active||o.destroyed||b.removed)b.blur();
             navigateUI();
+            java.util.ArrayList<Button> buttons=new java.util.ArrayList<>();
+            for(GameObject o:snapshot)if(o.active&&!o.destroyed)for(Button b:o.getComponents(Button.class))if(b.enabled&&b.created&&!b.removed)buttons.add(b);
+            java.util.Collections.reverse(buttons);
+            buttons.sort((a,b)->{int n=Integer.compare(b.layer,a.layer);if(n==0)n=Integer.compare(b.order,a.order);return n;});
+            for(Button b:buttons)if(b.enabled&&b.gameObject.active&&!b.gameObject.destroyed&&!b.removed)b.onUpdate(delta);
             for(String mode:new String[]{"UI","WORLD"}){
                 if(mode.equals("WORLD")){time.deltaTime=paused?0:delta;time.elapsed+=time.deltaTime;}
                 if(mode.equals("WORLD")&&paused)continue;
                 if(mode.equals("WORLD"))onUpdate(delta);
                 for(int i=0;i<snapshot.size()&&!disposed;i++){
                     GameObject o=snapshot.get(i);if(!o.active||o.destroyed)continue;
-                    for(Component c:components.get(i))if(c.enabled&&c.created&&!c.removed&&!o.destroyed&&c.updateMode.equals(mode))c.onUpdate(delta);
+                    for(Component c:components.get(i))if(!(c instanceof Button)&&c.enabled&&c.created&&!c.removed&&!o.destroyed&&c.updateMode.equals(mode))c.onUpdate(delta);
                 }
             }
             if (!disposed&&!paused) Physics2D.step(this, snapshot, delta);
@@ -235,12 +269,13 @@ public class Game {
             if(!disposed)for(GameObject o:getObjects())if(o.active&&!o.destroyed)for(Component c:o.getComponents())if(c.enabled&&c.created&&!c.removed){if(c instanceof TileMap)tiles.add((TileMap)c);else c.onDrawBackground();}
             tiles.sort((a,b)->{int n=Integer.compare(a.layer,b.layer);return n==0?Integer.compare(a.order,b.order):n;});for(TileMap tile:tiles)tile.onDrawBackground();
             java.util.ArrayList<Component> renderers=new java.util.ArrayList<>();
-            for(GameObject o:getObjects())if(o.active&&!o.destroyed)for(Component c:o.getComponents())if(c.enabled&&c.created&&!c.removed&&(c instanceof Sprite||c instanceof ShapeRenderer||c instanceof TextRenderer))renderers.add(c);
+            for(GameObject o:getObjects())if(o.active&&!o.destroyed)for(Component c:o.getComponents())if(c.enabled&&c.created&&!c.removed&&(c instanceof Sprite||c instanceof ShapeRenderer||c instanceof TextRenderer||c instanceof NinePatch||c instanceof Button||c instanceof ProgressBar))renderers.add(c);
             renderers.sort((a,b)->{int n=Integer.compare(renderSpace(a),renderSpace(b));if(n==0)n=Integer.compare(renderLayer(a),renderLayer(b));if(n==0)n=Integer.compare(renderOrder(a),renderOrder(b));return n;});
             if(!disposed)for(Component c:renderers){
                 GameObject o=c.gameObject;boolean screen=renderSpace(c)==1;double x=o.transform.x+o.transform.visualOffset.x-(screen?0:cameraX),y=o.transform.y+o.transform.visualOffset.y-(screen?0:cameraY);
                 UITransform ui=o.getComponent(UITransform.class);if(ui!=null&&ui.enabled){Vector2 center=ui.getCenter();x=center.x;y=center.y;}
                 if(c instanceof Sprite){Sprite r=(Sprite)c;GameCanvas.drawSprite(r.texture,x,y,r.width,r.height,o.transform.rotation,o.transform.scale.x*(r.flipX?-1:1),o.transform.scale.y*(r.flipY?-1:1));}
+                else if(c instanceof EffectRenderer2D){((EffectRenderer2D)c).drawEffect(x,y);}
                 else if(c instanceof ShapeRenderer){ShapeRenderer r=(ShapeRenderer)c;if("circle".equals(r.shape))GameCanvas.drawCircle(x,y,r.radius,r.color,o.transform.rotation,o.transform.scale.x,o.transform.scale.y);else GameCanvas.drawShape(x,y,r.width,r.height,r.color,o.transform.rotation,o.transform.scale.x,o.transform.scale.y);}
                 else c.onDrawUI();
             }
@@ -255,12 +290,12 @@ public class Game {
             }
             if(!disposed)onDrawUI();
             if (!disposed) for (GameObject object : getObjects()) for (Component component : object.getComponents())
-                if(object.active&&!object.destroyed&&component.created&&component.enabled&&!component.removed&&!(component instanceof TextRenderer))component.onDrawUI();
+                if(object.active&&!object.destroyed&&component.created&&component.enabled&&!component.removed&&!(component instanceof TextRenderer||component instanceof NinePatch||component instanceof Button||component instanceof ProgressBar))component.onDrawUI();
         } finally { flush(); input.endFrame(); stepping=false; }
     }
-    private static int renderSpace(Component c){UITransform ui=c.getComponent(UITransform.class);if(ui!=null&&ui.enabled)return 1;String space=c instanceof Sprite?((Sprite)c).space:c instanceof ShapeRenderer?((ShapeRenderer)c).space:((TextRenderer)c).space;return space.equals("screen")?1:0;}
-    private static int renderLayer(Component c){return c instanceof Sprite?((Sprite)c).layer:c instanceof ShapeRenderer?((ShapeRenderer)c).layer:((TextRenderer)c).layer;}
-    private static int renderOrder(Component c){return c instanceof Sprite?((Sprite)c).order:c instanceof ShapeRenderer?((ShapeRenderer)c).order:((TextRenderer)c).order;}
+    private static int renderSpace(Component c){UITransform ui=c.getComponent(UITransform.class);if(ui!=null&&ui.enabled)return 1;String space=c instanceof Sprite?((Sprite)c).space:c instanceof ShapeRenderer?((ShapeRenderer)c).space:c instanceof NinePatch?((NinePatch)c).space:c instanceof Button?((Button)c).space:c instanceof ProgressBar?((ProgressBar)c).space:((TextRenderer)c).space;return space.equals("screen")?1:0;}
+    private static int renderLayer(Component c){return c instanceof Sprite?((Sprite)c).layer:c instanceof ShapeRenderer?((ShapeRenderer)c).layer:c instanceof NinePatch?((NinePatch)c).layer:c instanceof Button?((Button)c).layer:c instanceof ProgressBar?((ProgressBar)c).layer:((TextRenderer)c).layer;}
+    private static int renderOrder(Component c){return c instanceof Sprite?((Sprite)c).order:c instanceof ShapeRenderer?((ShapeRenderer)c).order:c instanceof NinePatch?((NinePatch)c).order:c instanceof Button?((Button)c).order:c instanceof ProgressBar?((ProgressBar)c).order:((TextRenderer)c).order;}
     void removed(Component component) { removed.add(component); }
     private void flush() {
         for (Component component : new java.util.ArrayList<>(removed)) { removed.remove(component); component.disposeComponent(); }
@@ -307,6 +342,7 @@ public final class GameCanvas {
     public static void drawText(String text, double x, double y, String color) { frame.append("text|").append(text.replace("|", "/").replace((char) 10, ' ')).append('|').append(x).append('|').append(y).append('|').append(color).append((char) 10); }
     public static void drawText(String text,double x,double y,double fontSize,String color,String align,String baseline){frame.append("text|").append(text.replace("|","/").replace((char)10,' ')).append('|').append(x).append('|').append(y).append('|').append(color).append('|').append(align).append('|').append(fontSize).append('|').append(baseline).append((char)10);}
     public static void drawCenteredText(String text, double x, double y, String color) { frame.append("text|").append(text.replace("|", "/").replace((char) 10, ' ')).append('|').append(x).append('|').append(y).append('|').append(color).append("|center").append((char) 10); }
+    public static void drawLine(double x1,double y1,double x2,double y2,String color,double width){if(!Double.isFinite(x1)||!Double.isFinite(y1)||!Double.isFinite(x2)||!Double.isFinite(y2)||!Double.isFinite(width)||width<=0)throw new IllegalArgumentException("Niepoprawny odcinek");double dx=x2-x1,dy=y2-y1,length=Math.hypot(dx,dy);if(length>1e-9)drawShape((x1+x2)/2,(y1+y2)/2,length,width,color,Math.atan2(dy,dx),1,1);}
     public static void drawShape(double x,double y,double width,double height,String color,double rotation,double scaleX,double scaleY){frame.append("rect|").append(x).append('|').append(y).append('|').append(width).append('|').append(height).append('|').append(color).append('|').append(rotation).append('|').append(scaleX).append('|').append(scaleY).append((char)10);}
     public static void drawCircle(double x,double y,double radius,String color,double rotation,double scaleX,double scaleY){if(!Double.isFinite(radius)||radius<0)throw new IllegalArgumentException("Niepoprawny promien");frame.append("circle|").append(x).append('|').append(y).append('|').append(radius).append('|').append(color).append('|').append(rotation).append('|').append(scaleX).append('|').append(scaleY).append((char)10);}
     public static String frame() { String out = frame.toString() + audio; audio.setLength(0); return out; }

@@ -33,3 +33,24 @@ it('identifies an output limit instead of advising an identical retry', async ()
  await expect(readOpenAIResponse(response('data: '+JSON.stringify(event)+'\n\n'))).rejects.toThrow(/krótszy|jednym pliku/);
  await expect(readOpenAIResponse(new Response(JSON.stringify(event.response),{headers:{'Content-Type':'application/json'}}))).rejects.toThrow(/krótszy|jednym pliku/);
 });
+
+it('streams tool start with its stable call id before the final response',async()=>{
+ const events=[];
+ const item={type:'function_call',call_id:'call-1',name:'search_java_docs',arguments:'{"query":"Camera2D"}'};
+ const frames=[{type:'response.output_item.added',item:{...item,arguments:''}},{type:'response.output_item.done',item},{type:'response.completed',response:{status:'completed',output:[item]}}];
+ await readOpenAIResponse(response(frames.map(frame=>'data: '+JSON.stringify(frame)+'\n\n').join('')),event=>events.push(event));
+ expect(events.filter(event=>event.type==='tool_call')).toEqual([
+  {type:'tool_call',id:'call-1',name:'search_java_docs',status:'running'},
+  {type:'tool_call',id:'call-1',name:'search_java_docs',status:'running',input:{query:'Camera2D'}},
+ ]);
+});
+
+it('does not crash the stream while projecting malformed proposal arguments',async()=>{
+ for(const proposals of [{},[null,3,{path:'Example.java',operation:'write'}]]){
+  const events=[];
+  const item={type:'function_call',call_id:'invalid',name:'propose_project_files',arguments:JSON.stringify({proposals})};
+  const frames=[{type:'response.output_item.done',item},{type:'response.completed',response:{status:'completed',output:[item]}}];
+  await expect(readOpenAIResponse(response(frames.map(frame=>'data: '+JSON.stringify(frame)+'\n\n').join('')),event=>events.push(event))).resolves.toBeTruthy();
+  expect(Array.isArray(events[0].input.files)).toBe(true);
+ }
+});

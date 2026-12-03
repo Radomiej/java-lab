@@ -4,7 +4,7 @@ import { createLabAudio } from '../../shared/lab-game-v2/audio.js';
 import { createFrameStats } from '../../shared/lab-game-v2/stats.js';
 import { Keys } from '../../shared/lab-game-v2/keys.js';
 const LOGICAL_WIDTH = 640, LOGICAL_HEIGHT = 480;
-const CONTROL_KEYS = new Set([Keys.UP, Keys.DOWN, Keys.LEFT, Keys.RIGHT, Keys.W, Keys.A, Keys.S, Keys.D, " "]); 
+const CONTROL_KEYS = new Set([Keys.TAB,Keys.UP, Keys.DOWN, Keys.LEFT, Keys.RIGHT, Keys.W, Keys.A, Keys.S, Keys.D, " "]);
 const normalizeKey = (key) => key === " " ? "Space" : key.length === 1 ? key.toLowerCase() : key;
 let activeAssetsReady=Promise.resolve();
 export function getGameAssetsReady(){return activeAssetsReady;}
@@ -86,6 +86,7 @@ export function createGameInterop(canvas) {
   const onPointerDown=event=>{canvas.focus();onPointerMove(event);mouseButtons.add(event.button);canvas.setPointerCapture?.(event.pointerId);window.dispatchEvent(new CustomEvent('java-lab-game-input',{detail:{kind:'mouse',button:event.button,pressed:true}}));};
   const onPointerUp=event=>{onPointerMove(event);mouseButtons.delete(event.button);window.dispatchEvent(new CustomEvent('java-lab-game-input',{detail:{kind:'mouse',button:event.button,pressed:false}}));};
   const onKeyDown = (event) => {
+    if(event.key===Keys.ESCAPE&&event.shiftKey){canvas.blur();return;}
     if (CONTROL_KEYS.has(event.key) || CONTROL_KEYS.has(event.key.toLowerCase())) event.preventDefault();
     const key = normalizeKey(event.key);
     keys.add(key);
@@ -137,6 +138,8 @@ export function createGameInterop(canvas) {
     if (['rect','circle','text','sprite','ninepatch','progress'].includes(command.op)) renderer.draw(context,command);
 
   };
+  const onContextMenu = event => event.preventDefault();
+  canvas.addEventListener('contextmenu',onContextMenu);
   canvas.tabIndex = 0;
   canvas.addEventListener('pointermove',onPointerMove);canvas.addEventListener('pointerdown',onPointerDown);canvas.addEventListener('pointerup',onPointerUp);canvas.addEventListener('pointercancel',onBlur);
   canvas.addEventListener("keydown", onKeyDown);
@@ -185,6 +188,7 @@ export function createGameInterop(canvas) {
       canvas.removeEventListener("keydown", onKeyDown);
       canvas.removeEventListener("keyup", onKeyUp);
       canvas.removeEventListener("blur", onBlur);
+      canvas.removeEventListener('contextmenu',onContextMenu);
       canvas.removeEventListener('pointermove',onPointerMove);canvas.removeEventListener('pointerdown',onPointerDown);canvas.removeEventListener('pointerup',onPointerUp);canvas.removeEventListener('pointercancel',onBlur);
       window.removeEventListener("resize", resize);
       window.removeEventListener("blur", onBlur);

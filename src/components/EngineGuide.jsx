@@ -1,3 +1,6 @@
+import {MotionExamples} from '../../shared/lab-game-v2/editor/MotionExamples.jsx';
+import {AssetCatalog, AnimationCatalog} from '../../shared/lab-game-v2/editor/AssetCatalog.jsx';
+import {UIExamples} from '../../shared/lab-game-v2/editor/UIExamples.jsx';
 import {useEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {engineGuide} from '../data/engineGuide.js';
@@ -47,7 +50,7 @@ export default function EngineGuide() {
       <div className="engine-guide-inner">
         <header className="engine-guide-heading"><div><p className="eyebrow">Game Dev · Java Lab</p><h2 id="engine-guide-title">Dokumentacja silnika</h2></div><button type="button" className="button button--ghost" aria-label="Zamknij dokumentację" onClick={()=>setOpen(false)}>Zamknij ×</button></header>
         <nav className="engine-guide-nav" aria-label="Rozdziały dokumentacji">
-          {[['concept','Koncepcja'],['architecture','Architektura'],['components','Komponenty i API'],['genres','Jak tworzyć gry']].map(([id,label])=><button type="button" key={id} aria-current={section===id?'page':undefined} className={section===id?'is-active':''} onClick={()=>setSection(id)}>{label}</button>)}
+          {[['concept','Koncepcja'],['architecture','Architektura'],['components','Komponenty i API'],['genres','Jak tworzyć gry'],['ui','UI i przykłady'],['assets','Assety'],['animations','Animacje'],['motion','Ruch i sekwencje']].map(([id,label])=><button type="button" key={id} aria-current={section===id?'page':undefined} className={section===id?'is-active':''} onClick={()=>setSection(id)}>{label}</button>)}
         </nav>
         <div className="engine-guide-content">
           {section==='concept'&&<>
@@ -84,6 +87,10 @@ export default function EngineGuide() {
             {!entries.length&&<p>Brak wyników. Spróbuj nazwy klasy lub słowa „ruch”, „grafika”, „AI”.</p>}
             <p>Tekstury: player (bohater RPG), slime / slime-blue (niebieski), slime-red (czerwony), bat, coin, heart, gem, projectile, potion, tree, grass, dirt, stone, sand, wood, leaves, water, coal-ore, chest. Podaj nazwę w konstruktorze Sprite lub TileMap.</p>
           </>}
+          {section==='ui'&&<UIExamples language="java"/>}
+          {section==='assets'&&<AssetCatalog language="java"/>}
+          {section==='animations'&&<AnimationCatalog language="java"/>}
+          {section==='motion'&&<MotionExamples language="java"/>}
           {section==='genres'&&<>
             <p>Każdy poradnik pokazuje kolejność budowy, miejsce wklejenia kodu i widoczny efekt. <code>Game</code>, obiekty i komponenty API są wbudowane; klasy nazwane PlayerInput, Health, EnemyAI, Loot i Goal tworzysz w projekcie.</p>
             {gameGenreGuides.map(guide=><section className="engine-guide-entry" key={guide.id}><h3>{guide.title}</h3><p>{guide.description}</p>{guide.steps.map(step=><article key={step.title}><h4>{step.title}</h4><p>{step.text}</p>{step.code&&<pre><code><Code code={step.code}/></code></pre>}<p><strong>Efekt:</strong> {step.effect}</p></article>)}</section>)}

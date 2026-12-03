@@ -265,7 +265,7 @@ public class ReviewTests {
 
 it('rejects missing weapon cooldown and target selection',()=>{
   const tasks=allLessons.find(l=>l.id==='g2d.weapons').tasks;
-  for(const [task,mutate] of [[tasks[1],source=>source.replace('if(timer>1e-9)return;','')],[tasks[2],source=>source.replace('range=200','range=0')]]){
+  for(const [task,mutate] of [[tasks[1],source=>source.replace(/if\s*\(\s*timer\s*>\s*(?:1e-9|tolerance)\s*\)\s*(?:\{[^}]*\}|return;)/,'')],[tasks[2],source=>source.replace(/range\s*=\s*200/,'range = 0')]]){
     const files={...gameEngineRuntimeFiles};
     for(const [name,source] of Object.entries({...task.solutionFiles,...task.javaTestFiles}))files[name]=`import engine.*;\n${name==='Weapon.java'?mutate(source):source}`;
     expect(()=>runJava(files,'JavaTest')).toThrow();

@@ -1,6 +1,8 @@
 import TutorProposalPreview from '../../shared/lab-game-v2/editor/TutorProposalPreview.jsx';
 import TutorTyping from '../../shared/lab-game-v2/editor/TutorTyping.jsx';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
+import TutorToolCall from '../../shared/lab-game-v2/editor/TutorToolCall.jsx';
+import { createTutorTrace } from '../../shared/lab-game-v2/tutorTools.js';
 import { loadTutorConfig, sendTutorMessage } from '../services/tutorApi.js';
 import { validateProposals } from '../services/tutorProposals.js';
 import ChatMessage from './ChatMessage.jsx';
@@ -31,6 +33,8 @@ function ContextDetails({ context }) {
         <div><dt>Historia rozmowy</dt><dd>{number(context.historyMessages)} wiadomości</dd></div>
       </dl>
       <h4>Kod projektu</h4>
+      {context.compilation && <p>Kompilacja TeaVM: {context.compilation.ok === true ? 'poprawna' : context.compilation.ok === false ? 'błędy kompilacji' : 'kompilator niedostępny'}. Sprawdzenie bez uruchamiania gry.</p>}
+      {context.screenshotIncluded && <p>Dołączono obraz canvasu gry.</p>}
       {context.projectFiles?.length
         ? <ul>{context.projectFiles.map(file => <li key={file.name}><code>{file.name}</code> · {number(file.characters)} znaków</li>)}</ul>
         : <p>Kod projektu nie został dołączony.</p>}
@@ -46,7 +50,7 @@ function ContextDetails({ context }) {
   </details>;
 }
 
-export default function GameTutor({ project, projectRevision, onApply, loadConfig = loadTutorConfig, sendMessage = sendTutorMessage }) {
+export default function GameTutor({ project, projectRevision, onApply, onInspect, loadConfig = loadTutorConfig, sendMessage = sendTutorMessage }) {
   const [open, setOpen] = useState(false);
   const [config, setConfig] = useState(null);
   const [refresh, setRefresh] = useState(0);
@@ -111,13 +115,25 @@ export default function GameTutor({ project, projectRevision, onApply, loadConfi
     pending.current = controller;
     draftRef.current = ''; setDraft(''); setPhase('connecting'); setBusy(true); setError(''); setProposals([]); setMessages(history); setQuestion('');
     requestAnimationFrame(() => questionRef.current?.focus());
+    const trace = createTutorTrace(toolCalls => setMessages(items => items.map((item, index) => index === history.length - 1 ? { ...item, toolCalls } : item)));
+    controller.signal.addEventListener('abort', () => trace.finish('cancelled'), { once: true });
     try {
-      const answer = await sendMessage({ model, messages: history.map(({ role, content, interrupted }) => ({ role, content: interrupted ? `${content}\n\n[Odpowiedź tutora została przerwana w tym miejscu.]` : content })), project: currentSnapshot.project, allowEdits: includeCode, includeDocs }, {
+      setPhase(onInspect ? 'compiling' : 'connecting');
+      if (onInspect) trace.update({ type: 'tool_call', id: 'compile', name: 'compile_project', status: 'running', input: { mainClass: 'GameMain', files: Object.keys(currentSnapshot.project.files), execute: false } });
+      const inspection = onInspect ? await onInspect(currentSnapshot.project, { signal: controller.signal, includeScreenshot: /screen|zrzut|podgląd|podglad|wygląda|wyglada|obraz gry/i.test(text) }) : undefined;
+      if (controller.signal.aborted || pending.current !== controller) return;
+      if (inspection) {
+        trace.update({ type: 'tool_call', id: 'compile', name: 'compile_project', status: inspection.compilation.ok === true ? 'completed' : inspection.compilation.ok === false ? 'failed' : 'unavailable', output: inspection.compilation });
+        if (Object.hasOwn(inspection, 'screenshot')) trace.update({ type: 'tool_call', id: 'screenshot', name: 'capture_game_screenshot', status: inspection.screenshot ? 'completed' : 'unavailable', output: inspection.screenshotNote, preview: inspection.screenshot });
+      }
+      setPhase('connecting');
+      const answer = await sendMessage({ model, inspection, messages: history.map(({ role, content, interrupted }) => ({ role, content: interrupted ? `${content}\n\n[Odpowiedź tutora została przerwana w tym miejscu.]` : content })), project: currentSnapshot.project, allowEdits: includeCode, includeDocs }, {
         signal: controller.signal,
         onEvent: event => {
           if (controller.signal.aborted || pending.current !== controller) return;
           if (event.type === 'delta') { draftRef.current += event.text; setDraft(draftRef.current); setPhase('responding'); }
           else if (event.type === 'status') setPhase(event.phase);
+          else if (event.type === 'tool_call') trace.update(event);
         },
       });
       if (controller.signal.aborted || pending.current !== controller) return;
@@ -126,10 +142,11 @@ export default function GameTutor({ project, projectRevision, onApply, loadConfi
       if (!includeCode && valid.length) throw new Error('Włącz „Edytuj kod”, aby otrzymać propozycje zmian.');
       draftRef.current = ''; setDraft('');
       setSnapshot(currentSnapshot);
-      setMessages([...history, { role: 'assistant', content: answer.message, context: answer.context }]);
+      trace.finish();
+      setMessages(items => [...items, { role: 'assistant', content: answer.message, context: answer.context }]);
       setProposals(valid);
     } catch (e) {
-      if (!controller.signal.aborted && pending.current === controller) { keepPartialReply(); setError(e.message); }
+      if (!controller.signal.aborted && pending.current === controller) { trace.finish('failed'); keepPartialReply(); setError(e.message); }
     } finally {
       if (pending.current === controller) {
         pending.current = null;
@@ -158,15 +175,15 @@ export default function GameTutor({ project, projectRevision, onApply, loadConfi
         {!config && !error && <p role="status">Ładowanie korepetytora…</p>}
         {config && !config.configured && <p role="status">Korepetytor jest niedostępny. Skonfiguruj OPENAI_API_KEY po stronie backendu.</p>}
         <div className="game-tutor-history" aria-live="polite">
-          {messages.map((message, index) => <article key={index} data-role={message.role}>
+          {messages.map((message, index) => <Fragment key={index}><article data-role={message.role}>
             <strong>{message.role === 'user' ? 'Ty' : 'Tutor'}</strong>
             <ChatMessage text={message.content} />
             {message.interrupted && <small>Odpowiedź częściowa — przerwano</small>}
             {message.role === 'assistant' && message.context && <ContextDetails context={message.context} />}
-          </article>)}
+          </article>{message.toolCalls?.map(call => <TutorToolCall key={call.id} call={call} />)}</Fragment>)}
           {draft && !draft.trimStart().startsWith('{') && <article data-role="assistant"><strong>Tutor</strong><ChatMessage text={draft} />{!busy && <small>Odpowiedź częściowa</small>}</article>}
           {busy && !draft && <TutorTyping />}
-          {busy && <small className="tutor-stream-status" role="status">{phase === 'editing' ? 'Model przygotowuje propozycje zmian…' : phase === 'searching' ? 'Tutor przeszukuje dokumentację silnika…' : phase === 'connecting' ? 'Liczenie kontekstu i łączenie z OpenAI…' : phase === 'thinking' ? 'Model pracuje nad odpowiedzią…' : 'Odbieranie odpowiedzi…'}</small>}
+          {busy && !(messages.at(-1)?.toolCalls?.length && ['compiling', 'searching', 'editing'].includes(phase)) && <small className="tutor-stream-status" role="status">{phase === 'compiling' ? 'Sprawdzam kompilację bieżącego projektu (bez uruchamiania)…' : phase === 'editing' ? 'Model przygotowuje propozycje zmian…' : phase === 'searching' ? 'Tutor przeszukuje dokumentację silnika…' : phase === 'connecting' ? 'Liczenie kontekstu i łączenie z OpenAI…' : phase === 'thinking' ? 'Model pracuje nad odpowiedzią…' : 'Odbieranie odpowiedzi…'}</small>}
         </div>
         {!messages.length && <div className="game-tutor-welcome"><TutorAvatar /><h3>Co chcesz zbudować?</h3><p>Zapytaj o Javę, silnik gry lub swój projekt.</p></div>}
         {proposals.map(proposal => <article className="game-tutor-proposal" key={proposal.path}><h3>{proposal.operation === 'delete' ? 'Usuń' : Object.hasOwn(project.files, proposal.path) ? 'Zmień' : 'Dodaj'}: {proposal.path}</h3><p>{proposal.reason}</p>{proposal.operation !== 'delete' && Object.hasOwn(project.files, proposal.path) && <p>Zastosowanie zaktualizuje ten plik.</p>}<TutorProposalPreview proposal={proposal} /><button className="button button--primary" type="button" onClick={() => apply(proposal)}>{proposal.operation === 'delete' ? 'Usuń' : 'Zastosuj'} {proposal.path}</button></article>)}
@@ -176,7 +193,6 @@ export default function GameTutor({ project, projectRevision, onApply, loadConfi
         <div className="game-tutor-compose"><label className="sr-only" htmlFor="tutor-question">Twoje pytanie</label><textarea ref={questionRef} id="tutor-question" maxLength={8000} title="Enter — wyślij; Shift+Enter — nowa linia" onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); if (!event.repeat) event.currentTarget.form?.requestSubmit(); } }} value={question} onChange={event => setQuestion(event.target.value)} placeholder="Napisz wiadomość…" /><button className="game-tutor-send" aria-label="Wyślij pytanie" title="Wyślij wiadomość" disabled={busy || !config?.configured || !question.trim()}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6" /></svg></button></div>
         <div className="game-tutor-compose-options"><span className="game-tutor-model">GPT-6 Luna</span><label title="Pozwól tutorowi proponować zmiany plików do zatwierdzenia"><input type="checkbox" checked={includeCode} onChange={event => setIncludeCode(event.target.checked)} disabled={busy} /><span>Edytuj kod</span></label><label title="Wyszukaj pasujące fragmenty dokumentacji algorytmem BM25 i pokaż je w kontekście odpowiedzi"><input type="checkbox" checked={includeDocs} onChange={event => setIncludeDocs(event.target.checked)} disabled={busy} /><span>Szukaj w dokumentacji</span></label></div>
         {busy && <div className="game-tutor-actions"><button className="button button--ghost" type="button" onClick={cancel}>Anuluj</button></div>}
-        <small className="game-tutor-privacy">Wiadomości i pliki projektu trafiają do OpenAI; aplikacja nie zapisuje rozmów. Standardowe logi nadużyć OpenAI mogą być przechowywane do 30 dni. Wyszukiwanie dokumentacji jest domyślnie włączone.</small>
       </form>
     </div>}
   </section>;

@@ -139,6 +139,7 @@ async function compileAndRun(message) {
       while (cache.size > WASM_CACHE_LIMIT) cache.delete(cache.keys().next().value);
     }
 
+    if (message.compileOnly === true) return { command: 'result', id: message.id, ok: true, phase: 'TeaVM → WebAssembly', diagnostics, output: '', executed: false };
     phase = "uruchamianie runtime";
     self.postMessage({ command: "phase", id: message.id, phase: message.mode === "game" ? "Uruchamiam pętlę gry…" : "Uruchamiam main()…" });
     const output = createOutputCapture();

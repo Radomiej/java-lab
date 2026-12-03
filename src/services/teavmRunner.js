@@ -9,7 +9,7 @@ function createRunnerError(code, message) {
   return error;
 }
 
-export function createTeaVMRunner({ workerFactory = defaultWorkerFactory, timeoutMs = 45_000 } = {}) {
+export function createTeaVMRunner({ workerFactory = defaultWorkerFactory, timeoutMs = 45_000, publishWorker = true } = {}) {
   let worker;
   let readyPromise;
   let nextRequestId = 0;
@@ -41,8 +41,8 @@ export function createTeaVMRunner({ workerFactory = defaultWorkerFactory, timeou
     worker?.terminate();
     if (globalThis.__javaLabTeaVMWorker === worker) delete globalThis.__javaLabTeaVMWorker;
     window.removeEventListener("java-lab-game-input", gameInputHandler);
-    window.removeEventListener("java-lab-game-resize", gameResizeHandler);
-    window.removeEventListener("java-lab-game-debug", gameDebugHandler);
+    if (publishWorker) window.removeEventListener("java-lab-game-resize", gameResizeHandler);
+    if (publishWorker) window.removeEventListener("java-lab-game-debug", gameDebugHandler);
     document.removeEventListener("visibilitychange", onVisibilityChange);
     worker = undefined;
     readyPromise = undefined;
@@ -140,7 +140,7 @@ export function createTeaVMRunner({ workerFactory = defaultWorkerFactory, timeou
   const ensureWorker = () => {
     if (worker) return readyPromise;
     worker = workerFactory();
-    globalThis.__javaLabTeaVMWorker = worker;
+    if (publishWorker) globalThis.__javaLabTeaVMWorker = worker;
     readyPromise = new Promise((resolve, reject) => {
       worker.addEventListener("message", (event) => {
         if (event.data?.command === "ready") resolve();
@@ -156,8 +156,8 @@ export function createTeaVMRunner({ workerFactory = defaultWorkerFactory, timeou
       rejectPending(createRunnerError("COMPILER_UNAVAILABLE", event.message || "TeaVM worker zakończył się błędem."));
     });
     window.addEventListener("java-lab-game-input", gameInputHandler);
-    window.addEventListener("java-lab-game-resize", gameResizeHandler);
-    window.addEventListener("java-lab-game-debug", gameDebugHandler);
+    if (publishWorker) window.addEventListener("java-lab-game-resize", gameResizeHandler);
+    if (publishWorker) window.addEventListener("java-lab-game-debug", gameDebugHandler);
     document.addEventListener("visibilitychange", onVisibilityChange);
     worker.postMessage({ command: "initialize" });
     return readyPromise;
@@ -171,7 +171,7 @@ export function createTeaVMRunner({ workerFactory = defaultWorkerFactory, timeou
       let initializationTimeout;
       try {
         await Promise.race([
-          Promise.all([ensureWorker(),payload.mode==='game'?getGameAssetsReady():Promise.resolve()]),
+          Promise.all([ensureWorker(),payload.mode==='game' && !payload.compileOnly ? getGameAssetsReady():Promise.resolve()]),
           new Promise((_, reject) => {
             initializationTimeout = setTimeout(() => reject(createRunnerError(
               "COMPILER_UNAVAILABLE", "Nie udało się załadować kompilatora TeaVM w wyznaczonym czasie.",
@@ -187,7 +187,7 @@ export function createTeaVMRunner({ workerFactory = defaultWorkerFactory, timeou
       if (runGeneration !== generation) throw createRunnerError("ABORTED", "Uruchomienie zostało anulowane po zmianie zadania.");
       if (signal?.aborted) throw createRunnerError("ABORTED", "Uruchamianie programu zostało przerwane.");
       const id = ++nextRequestId;
-      activeGameRequest = payload.mode === "game" ? { id, onGameCommand, startupOutput: [], started: false } : undefined;
+      activeGameRequest = payload.mode === "game" && !payload.compileOnly ? { id, onGameCommand, startupOutput: [], started: false } : undefined;
       activeSwingRequest = payload.mode === "swing" ? { id, onSwingFrame } : undefined;
       return new Promise((resolve, reject) => {
         const timeoutId = setTimeout(() => {
@@ -206,8 +206,8 @@ export function createTeaVMRunner({ workerFactory = defaultWorkerFactory, timeou
       stopWatchdog();
       worker?.postMessage({ command: "game-stop" });
       window.removeEventListener("java-lab-game-input", gameInputHandler);
-      window.removeEventListener("java-lab-game-resize", gameResizeHandler);
-      window.removeEventListener("java-lab-game-debug", gameDebugHandler);
+      if (publishWorker) window.removeEventListener("java-lab-game-resize", gameResizeHandler);
+      if (publishWorker) window.removeEventListener("java-lab-game-debug", gameDebugHandler);
       document.removeEventListener("visibilitychange", onVisibilityChange);
       activeGameRequest = undefined;
       rejectPending(createRunnerError("DISPOSED", "TeaVM runner został zamknięty."));

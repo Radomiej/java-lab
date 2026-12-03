@@ -46,11 +46,14 @@ it('actual game runtime pauses ticks without ACK and coalesces 1000 logs', () =>
 it('actual plain Java capture preserves assertion markers after truncation',async()=>{
   const context={createOutputCapture,parseAssertionOutput,prepareJavaSources:()=>[],stopGameRuntime(){},checkClassStructure:()=>[],classVersions:()=>[],console:{log(){},error(){}},self:{postMessage(){}},compilerState:{compiler:{onDiagnostic:()=>()=>{},clearSourceFiles(){},clearOutputFiles(){},compile:()=>true,listOutputFiles:()=>[],generateWebAssembly:()=>true,getWebAssemblyOutputFile:()=>[1]}}};
   vm.createContext(context);
+  vm.runInContext(workerSource.slice(workerSource.indexOf('const WASM_CACHE_LIMIT'),workerSource.indexOf('async function compileAndRun(')),context);
   vm.runInContext(workerSource.slice(workerSource.indexOf('async function compileAndRun('),workerSource.indexOf('\nfunction startGameRuntime(')),context);
   // Use a realm-local function so intercepted console calls reach the worker capture.
   vm.runInContext('compilerState.load=async()=>({exports:{main(){console.log("x".repeat(200000));console.log("__JAVA_LAB_CHECK__test"+String.fromCharCode(9)+"PASS"+String.fromCharCode(9));console.error("y".repeat(200000));}}})',context);
   const result=await vm.runInContext('compileAndRun({id:1,mainClass:"Main"})',context);
   expect(result.output.length).toBeLessThanOrEqual(OUTPUT_LIMIT);
+  const inspection=await vm.runInContext('compileAndRun({id:3,mainClass:"Main",compileOnly:true})',context);
+  expect(inspection).toMatchObject({ok:true,executed:false,output:''});
   expect(result.error.length).toBeLessThanOrEqual(OUTPUT_LIMIT);
   expect(result.assertionResults).toEqual([{id:'test',passed:true,detail:'Asercja Java zaliczona.'}]);
   vm.runInContext('compilerState.load=async()=>({exports:{main(){console.log("x".repeat(200000));console.log("LAB_CHECK_FAILED:Expected failure");throw new Error("assertion");}}})',context);

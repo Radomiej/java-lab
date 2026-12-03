@@ -3,6 +3,9 @@ import { engineGuide } from '../src/data/engineGuide.js';
 import { gameGenreGuides } from '../src/data/gameGenreGuides.js';
 
 const textSources = [
+  { path: '../shared/lab-game-v2/MOTION.md', source: 'shared/lab-game-v2/MOTION.md' },
+  { path: '../shared/lab-game-v2/EFFECTS.md', source: 'shared/lab-game-v2/EFFECTS.md' },
+  { path: '../shared/lab-game-v2/UI.md', source: 'shared/lab-game-v2/UI.md' },
   { path: '../docs/game-genres.md', source: 'docs/game-genres.md' },
   { path: '../docs/game-engine.md', source: 'docs/game-engine.md' },
   { path: '../docs/playground-przewodnik.md', source: 'docs/playground-przewodnik.md' },

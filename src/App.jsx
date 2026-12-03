@@ -15,6 +15,7 @@ import { getFeatureFlags, isFeatureEnabled } from "./config/featureFlags.js";
 import { useGamePlayground } from './hooks/useGamePlayground.js';
 import PlaygroundWorkspace from './components/PlaygroundWorkspace.jsx';
 import GameTutor from './components/GameTutor.jsx';
+import { inspectTutorProject, captureTutorCanvas, projectSourceKey } from './services/tutorInspection.js';
 import { applyTutorProposal } from './services/tutorProposals.js';
 import { gameEngineRuntimeFiles } from "./data/gameEngineRuntime.js";
 import {gameEditorFiles} from './services/gameWorkspace.js';
@@ -69,6 +70,7 @@ export default function App() {
   const teavmRunner = useMemo(() => createTeaVMRunner(), []);
   const taskFocusTracker = useMemo(() => createTaskFocusTracker({ track: trackUmamiEvent }), []);
   const executionVersion = useRef(0);
+  const tutorRunSource = useRef(null);
   const handleStageChange=useCallback(next=>{
     setLearningStage(next);
     if(next!=='task'){executionVersion.current++;teavmRunner.stopGame();setPreviewOpen(false);setRunner(emptyRunner);}
@@ -204,6 +206,7 @@ export default function App() {
   });
 
   const handleCheck = async () => {
+    tutorRunSource.current = null;
     setPreviewOpen(true);
     const version = ++executionVersion.current;
     const analyticsTask = {
@@ -225,6 +228,7 @@ export default function App() {
         timeout: request.mode === 'swing' ? 150_000 : undefined,
       });
       if (version !== executionVersion.current) return;
+      if (isPlayground && result.ok) tutorRunSource.current = projectSourceKey(files);
       let report = evaluateTaskCheck(activeTask, files, {
         ...result,
         error: result.error || diagnosticsText(result.diagnostics),
@@ -346,5 +350,13 @@ export default function App() {
         : null
     : null;
 
-  return <><AppShell sidebar={sidebar} main={main} inspector={inspector} />{isPlayground&&gameDevEnabled&&<GameTutor key={playground.revision} project={playground.project} projectRevision={playground.revision} onApply={(proposal,snapshot)=>{if(snapshot.revision!==playground.revision)throw new Error('Projekt został zastąpiony. Poproś o nową propozycję.');const next=applyTutorProposal(playground.project,snapshot.project,proposal);stopForEdit();if(proposal.operation==='delete')playground.deleteFile(proposal.path);else playground.setFiles(next.files);setActiveFile(proposal.operation==='delete'?'GameMain.java':proposal.path);}}/>}</>;
+  return <><AppShell sidebar={sidebar} main={main} inspector={inspector} />{isPlayground&&gameDevEnabled&&<GameTutor key={playground.revision} project={playground.project} projectRevision={playground.revision} onInspect={async (snapshot, options) => {
+      const inspection = await inspectTutorProject(snapshot, options);
+      if (options.includeScreenshot) {
+        const current = tutorRunSource.current === projectSourceKey(snapshot.files) && runner.status === 'ready';
+        inspection.screenshot = current ? captureTutorCanvas(document.querySelector('.game-canvas')) : null;
+        inspection.screenshotNote = inspection.screenshot ? 'W tym żądaniu pobrano aktualny obraz canvasu gry uruchomionej z tego samego kodu. Kompilacja nie uruchamia gry ponownie.' : 'Brak obrazu zgodnego z aktualnym kodem. Uruchom grę przyciskiem RUN.';
+      }
+      return inspection;
+    }} onApply={(proposal,snapshot)=>{if(snapshot.revision!==playground.revision)throw new Error('Projekt został zastąpiony. Poproś o nową propozycję.');const next=applyTutorProposal(playground.project,snapshot.project,proposal);stopForEdit();if(proposal.operation==='delete')playground.deleteFile(proposal.path);else playground.setFiles(next.files);setActiveFile(proposal.operation==='delete'?'GameMain.java':proposal.path);}}/>}</>;
 }
