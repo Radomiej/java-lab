@@ -95,7 +95,7 @@ export function resolveEngineSymbol(sources, model, position) {
     const matches = sources[targetFile].split('\n').flatMap((text, index) => {
       const declaration=text.trim().replace(/^(?:@\w+(?:\([^)]*\))?\s*)+/,'');
       const method=!/^(?:return|throw|if|for|while|switch|new)\b/.test(declaration)
-        && declaration.match(/^(?:(?:public|protected|private|static|final|abstract|synchronized|native|default)\s+)*(?:[\w$<>?,.\[\]]+\s+)?[\w$]+\s*\([^)]*\)/)?.[0];
+        && declaration.match(/^(?:(?:public|protected|private|static|final|abstract|synchronized|native|default)\s+)*[\w$<>?,.\[\]]+\s+[\w$]+\s*\([^)]*\)/)?.[0];
       const signature = (method
         || declaration.match(/^(?:public|protected)\s+.*?\([^)]*\)/)?.[0])
         ?? text.trim().match(/^(?:public|protected)\s+[^{}()]+;/)?.[0];

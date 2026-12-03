@@ -23,6 +23,12 @@ it('resolves private and package helpers in the current class before its supercl
  }
  expect(provider.provideDefinition(modelAt('requireComponent'),{lineNumber:2,column:15}).uri).toBe('Component.java');
 });
+it('does not mistake an earlier helper call for its declaration',()=>{
+ const source='public class PlayerController extends Component {\n public void onUpdate(double dt) {\n  helper();\n }\n private void helper() {}\n}';
+ const definition=createEngineDefinitionProvider({'PlayerController.java':source},file=>({uri:file}))
+  .provideDefinition(modelAt('helper','helper();'),{lineNumber:2,column:2});
+ expect(definition.range.startLineNumber).toBe(5);
+});
 function modelAt(word, content=line) {
   return {getWordAtPosition:()=>({word,startColumn:content.indexOf(word)+1,endColumn:content.indexOf(word)+word.length+1}),
     getLineContent:()=>content,getValue:()=>`public class PlayerController extends Component {\n${content}\n}`};
