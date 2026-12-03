@@ -30,6 +30,7 @@ const SHORTCUT_GROUPS = [
     title: "Podpowiedzi",
     shortcuts: [
       [["Ctrl", "Spacja"], "Otwórz IntelliSense"],
+      [["F12"], "Przejdź do definicji klasy lub metody (także Ctrl + klik)"],
       [["Esc"], "Zamknij listę podpowiedzi albo tę pomoc"],
     ],
   },

@@ -3,6 +3,26 @@ import {createEngineDefinitionProvider,createEngineHoverProvider} from './javaEn
 import {gameEngineRuntimeFiles} from '../data/gameEngineRuntime.js';
 
 const line='        requireComponent(CharacterController2D.class).move(x, y, 120);';
+it('navigates to student Chaser and its members using the latest project snapshot',()=>{
+ let files={'Chaser.java':'public class Chaser extends Component {\n public double speed;\n public void chase() {}\n}'};
+ const provider=createEngineDefinitionProvider(()=>({...gameEngineRuntimeFiles,...files}),file=>({uri:file}));
+ expect(provider.provideDefinition(modelAt('Chaser','e.addComponent(new Chaser());'),{lineNumber:2,column:20}).uri).toBe('Chaser.java');
+ const memberModel=modelAt('chase','Chaser ai = new Chaser(); ai.chase();');
+ expect(provider.provideDefinition(memberModel,{lineNumber:2,column:32}).range.startLineNumber).toBe(3);
+ files={'Chaser.java':'// edited\n\npublic class Chaser extends Component {\n public void chase() {}\n}'};
+ expect(provider.provideDefinition(memberModel,{lineNumber:2,column:32}).range.startLineNumber).toBe(4);
+ const hover=createEngineHoverProvider(()=>files).provideHover(modelAt('Chaser','new Chaser();'),{lineNumber:2,column:6});
+ expect(hover.contents.at(-1).value).toContain('Pliki projektu można edytować');
+});
+it('resolves private and package helpers in the current class before its superclass',()=>{
+ const sources={...gameEngineRuntimeFiles,'PlayerController.java':'public class PlayerController extends Component {\n private void helper() {}\n void other() {}\n}'};
+ const provider=createEngineDefinitionProvider(sources,file=>({uri:file}));
+ for(const [word,line] of [['helper',2],['other',3]]){
+  const definition=provider.provideDefinition(modelAt(word,`${word}();`),{lineNumber:2,column:2});
+  expect(definition.uri).toBe('PlayerController.java');expect(definition.range.startLineNumber).toBe(line);
+ }
+ expect(provider.provideDefinition(modelAt('requireComponent'),{lineNumber:2,column:15}).uri).toBe('Component.java');
+});
 function modelAt(word, content=line) {
   return {getWordAtPosition:()=>({word,startColumn:content.indexOf(word)+1,endColumn:content.indexOf(word)+word.length+1}),
     getLineContent:()=>content,getValue:()=>`public class PlayerController extends Component {\n${content}\n}`};

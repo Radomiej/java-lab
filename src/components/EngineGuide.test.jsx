@@ -6,7 +6,7 @@ import {engineGuide} from '../data/engineGuide.js';
 import {gameEngineRuntimeFiles} from '../data/gameEngineRuntime.js';
 
 it('shows UI examples, screenshots and Java snippets',()=>{
- render(<EngineGuide/>);fireEvent.click(screen.getByRole('button',{name:'Dokumentacja silnika'}));fireEvent.click(screen.getByRole('button',{name:'UI i przykłady'}));
+ render(<EngineGuide/>);fireEvent.click(screen.getByRole('button',{name:'Dokumentacja silnika'}));fireEvent.click(screen.getByRole('button',{name:'Cookbooki'}));fireEvent.click(screen.getByRole('button',{name:'UI i przykłady'}));
  expect(screen.getByRole('heading',{name:'UI: panele, przyciski i napisy'})).toBeTruthy();expect(screen.getAllByRole('img').length).toBe(4);expect(screen.getAllByText(/GameMain.onCreate/).length).toBeGreaterThan(0);
 });
 
@@ -65,11 +65,20 @@ it('highlights identifiers without splitting Polish words', () => {
 it('opens game genre guides from documentation and returns to API', () => {
   render(<EngineGuide />);
   fireEvent.click(screen.getByRole('button', { name: 'Dokumentacja silnika' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Jak tworzyć gry' }));
+  fireEvent.click(screen.getByRole('button',{name:'Cookbooki'}));fireEvent.click(screen.getByRole('button', { name: 'Jak tworzyć gry' }));
   for (const title of ['Platformówka', 'Action RPG', 'Survival arena', 'Point and click']) {
     expect(screen.getByRole('heading', { name: title })).toBeInTheDocument();
   }
   expect(document.querySelector('pre').textContent).toContain('Collider2D');
-  fireEvent.click(screen.getByRole('button', { name: 'Komponenty i API' }));
+  fireEvent.click(screen.getByRole('button',{name:'API',exact:true}));fireEvent.click(screen.getByRole('button', { name: 'Komponenty i API' }));
   expect(screen.queryByRole('heading', { name: 'Point and click' })).not.toBeInTheDocument();
+});
+
+it('groups documentation into API, assets and cookbooks with working recipes',()=>{
+ render(<EngineGuide/>);fireEvent.click(screen.getByRole('button',{name:'Dokumentacja silnika'}));
+ const groups=screen.getByRole('navigation',{name:'Kategorie dokumentacji'});expect(groups.querySelectorAll('button')).toHaveLength(3);
+ fireEvent.click(screen.getByRole('button',{name:'Cookbooki',exact:true}));expect(screen.queryByRole('button',{name:'Animacje'})).not.toBeInTheDocument();
+ expect(screen.getByRole('heading',{name:'Skille i efekty krok po kroku'})).toBeInTheDocument();fireEvent.click(screen.getByText('Chain lightning — błyskawica między celami',{exact:true}));
+ expect(document.querySelector('details[open] pre').textContent).toContain('Lightning2D');
+ fireEvent.click(screen.getByRole('button',{name:'Assety',exact:true}));expect(screen.getByRole('button',{name:'Animacje'})).toBeInTheDocument();expect(screen.queryByRole('button',{name:'Skille i efekty'})).not.toBeInTheDocument();
 });

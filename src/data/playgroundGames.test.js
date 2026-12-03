@@ -155,3 +155,24 @@ public class Smoke { public static void main(String[] a) {
  } finally { game.dispose(); }
 }}`}, 'Smoke')).toContain('RACING OK');
 }, 120000);
+
+it('survivor: death, restart, chest reward, chain targets and floating damage are consistent',()=>{
+ expect(runJava({...bundle(games['survivor.json']),'Smoke.java':`import engine.*;
+public class Smoke {
+ static void yes(boolean value,String label){if(!value)throw new AssertionError(label);}
+ public static void main(String[] args){
+ GameCanvas.setSize(640,360);GameMain g=new GameMain();g.start();
+ try{
+  AutoWeapon weapon=g.player.getComponent(AutoWeapon.class);weapon.setEnabled(false);g.player.getComponent(Spawner.class).setEnabled(false);
+  GameObject chest=g.find("Chest");g.player.setPosition(chest.transform.x,chest.transform.y);double power=weapon.damage;
+  g.openChestNearPlayer();g.openChestNearPlayer();yes(g.chestsOpened==1&&weapon.damage>power,"one chest reward");
+  GameObject[] enemies=new GameObject[4];for(int i=0;i<4;i++){enemies[i]=g.createObject("Target").setPosition(g.player.transform.x+80+i*150,g.player.transform.y);enemies[i].addTag("enemy");enemies[i].addComponent(new Health(2));Chaser chaser=enemies[i].addComponent(new Chaser(40));chaser.setEnabled(false);}
+  g.input.setKey("q",true);g.step(.01);yes(g.kills==3,"chain kills exactly three targets");yes(!enemies[3].destroyed,"fourth target untouched");yes(g.find("Damage")!=null,"floating damage exists");
+  Lightning2D arc=g.find("Lightning").getComponent(Lightning2D.class);yes(arc.getPoints()[0].x==g.player.transform.x,"world-space chain origin");
+  g.input.setKey("q",false);for(int i=0;i<10;i++)g.step(.1);yes(g.find("Lightning")==null,"chain cleanup");yes(g.find("Damage")==null,"damage text cleanup");
+  Health hp=g.player.getComponent(Health.class);hp.damage(1000);yes(g.over,"death ends round immediately");yes(!hp.damage(1),"dead player rejects damage");
+  g.input.setKey(Keys.R,true);g.step(.01);yes(!g.over&&g.kills==0&&g.chestsOpened==0&&!g.player.destroyed,"restart resets round");
+  System.out.println("SURVIVOR STATE OK");
+ }finally{g.dispose();}}
+}`},'Smoke')).toContain('SURVIVOR STATE OK');
+},120000);

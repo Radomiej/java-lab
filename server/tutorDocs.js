@@ -3,6 +3,7 @@ import { engineGuide } from '../src/data/engineGuide.js';
 import { gameGenreGuides } from '../src/data/gameGenreGuides.js';
 
 const textSources = [
+  { path: '../shared/lab-game-v2/SKILLS.md', source: 'shared/lab-game-v2/SKILLS.md' },
   { path: '../shared/lab-game-v2/MOTION.md', source: 'shared/lab-game-v2/MOTION.md' },
   { path: '../shared/lab-game-v2/EFFECTS.md', source: 'shared/lab-game-v2/EFFECTS.md' },
   { path: '../shared/lab-game-v2/UI.md', source: 'shared/lab-game-v2/UI.md' },

@@ -64,6 +64,7 @@ const classDocs={
 };
 
 export function resolveEngineSymbol(sources, model, position) {
+  sources = typeof sources === 'function' ? sources() : sources;
   const token = model?.getWordAtPosition(position);
   if (!token) return null;
   const word = token.word;
@@ -82,14 +83,21 @@ export function resolveEngineSymbol(sources, model, position) {
       if (Object.hasOwn(sources, `${receiver}.java`)) owner = receiver;
       else if (receiver === 'gameObject' && /extends\s+Component\b/.test(content)) owner = 'GameObject';
       else owner = content.match(new RegExp(`\\b(\\w+)\\s+${receiver}\\b`))?.[1];
-    } else owner = content.match(/\bclass\s+\w+\s+extends\s+(\w+)/)?.[1] ?? content.match(/\bclass\s+(\w+)/)?.[1];
+    } else {
+      const currentClass=content.match(/\bclass\s+(\w+)/)?.[1];
+      owner=Object.hasOwn(sources,`${currentClass}.java`)?currentClass:content.match(/\bclass\s+\w+\s+extends\s+(\w+)/)?.[1]??currentClass;
+    }
   }
   const visited = new Set();
   while (owner && Object.hasOwn(sources, `${owner}.java`) && !visited.has(owner)) {
     visited.add(owner);
     const targetFile = `${owner}.java`;
     const matches = sources[targetFile].split('\n').flatMap((text, index) => {
-      const signature = text.trim().match(/^(?:public|protected)\s+.*?\([^)]*\)/)?.[0]
+      const declaration=text.trim().replace(/^(?:@\w+(?:\([^)]*\))?\s*)+/,'');
+      const method=!/^(?:return|throw|if|for|while|switch|new)\b/.test(declaration)
+        && declaration.match(/^(?:(?:public|protected|private|static|final|abstract|synchronized|native|default)\s+)*(?:[\w$<>?,.\[\]]+\s+)?[\w$]+\s*\([^)]*\)/)?.[0];
+      const signature = (method
+        || declaration.match(/^(?:public|protected)\s+.*?\([^)]*\)/)?.[0])
         ?? text.trim().match(/^(?:public|protected)\s+[^{}()]+;/)?.[0];
       return signature && new RegExp(`\\b${word}\\b`).test(signature)
         ? [{line:index + 1,column:text.indexOf(word) + 1,signature}] : [];
@@ -119,6 +127,6 @@ export function createEngineHoverProvider(sources, ownsModel = () => true) {
     const token = model.getWordAtPosition(position);
     return {range:{startLineNumber:position.lineNumber,endLineNumber:position.lineNumber,startColumn:token.startColumn,endColumn:token.endColumn},
       contents:[{value:`\`\`\`java\n${symbol.signatures.join('\n') || symbol.word}\n\`\`\``},
-        {value:docs[`${symbol.owner}.${symbol.word}`] ?? docs[symbol.word] ?? classDocs[symbol.word] ?? `API silnika: ${symbol.file}. Ctrl+klik lub F12 otwiera źródło tylko do odczytu.`}]};
+        {value:docs[`${symbol.owner}.${symbol.word}`] ?? docs[symbol.word] ?? classDocs[symbol.word] ?? `Źródło: ${symbol.file}. Ctrl+klik lub F12 otwiera definicję. Pliki projektu można edytować.`}]};
   }};
 }

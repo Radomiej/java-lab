@@ -263,29 +263,32 @@ export default function CodeEditor({
         );
         if (engine) {
           const ownsModel=model=>[...modelsRef.current.values()].includes(model);
+          const navigationSources=()=>({...gameEngineRuntimeFiles,...filesRef.current,
+            ...Object.fromEntries([...modelsRef.current].map(([name,model])=>[name,model.getValue()]))});
           editorActionsRef.current.push(monaco.languages.registerCompletionItemProvider('java',createEngineCompletionProvider(monaco,ownsModel)));
           editorActionsRef.current.push(monaco.languages.registerSignatureHelpProvider('java',createEngineSignatureProvider(ownsModel)));
           const openApi = position => {
-            const symbol = position && resolveEngineSymbol(gameEngineRuntimeFiles, editor.getModel(), position);
+            const symbol = position && resolveEngineSymbol(navigationSources, editor.getModel(), position);
             if (!symbol) return;
             const file = symbol.file;
             editor.setModel(getOrCreateModel(file));
-            editor.updateOptions({readOnly:true});
+            const engineFile=Object.hasOwn(gameEngineRuntimeFiles,file)&&!Object.hasOwn(filesRef.current,file);
+            editor.updateOptions({readOnly:engineFile});
             editor.setPosition({lineNumber:symbol.line,column:symbol.column});
             editor.revealLineInCenter(symbol.line);
-            setOpenedApi(current => current.includes(file) ? current : [...current, file]);
+            if(engineFile)setOpenedApi(current => current.includes(file) ? current : [...current, file]);
             onFileChangeRef.current(file);
           };
           definitionProviderRef.current = monaco.languages.registerDefinitionProvider('java',
-            createEngineDefinitionProvider(gameEngineRuntimeFiles, getOrCreateModel,
+            createEngineDefinitionProvider(navigationSources, getOrCreateModel,
               model => [...modelsRef.current.values()].includes(model)));
           hoverProviderRef.current = monaco.languages.registerHoverProvider('java',
-            createEngineHoverProvider(gameEngineRuntimeFiles,
+            createEngineHoverProvider(navigationSources,
               model => [...modelsRef.current.values()].includes(model)));
           editorActionsRef.current.push(editor.onMouseDown(event => {
             if ((event.event.ctrlKey || event.event.metaKey) && event.target.position) openApi(event.target.position);
           }));
-          editorActionsRef.current.push(editor.addAction({id:'java-lab.open-engine-source',label:'Otwórz źródło klasy silnika',
+          editorActionsRef.current.push(editor.addAction({id:'java-lab.open-engine-source',label:'Przejdź do definicji klasy lub metody',
             keybindings:[monaco.KeyCode.F12],run:()=>openApi(editor.getPosition())}));
         }
 

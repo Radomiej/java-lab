@@ -1,3 +1,6 @@
+import survivorExample from '../data/playground-games/survivor.json';
+import {GuideNavigation} from '../../shared/lab-game-v2/editor/GuideNavigation.jsx';
+import {SkillCookbook} from '../../shared/lab-game-v2/editor/SkillCookbook.jsx';
 import {MotionExamples} from '../../shared/lab-game-v2/editor/MotionExamples.jsx';
 import {AssetCatalog, AnimationCatalog} from '../../shared/lab-game-v2/editor/AssetCatalog.jsx';
 import {UIExamples} from '../../shared/lab-game-v2/editor/UIExamples.jsx';
@@ -49,9 +52,7 @@ export default function EngineGuide() {
     {open&&createPortal(<dialog ref={dialogRef} className="engine-guide" aria-labelledby="engine-guide-title" onCancel={event=>{event.preventDefault();setOpen(false);}} onClick={event=>{if(event.target===event.currentTarget)setOpen(false);}}>
       <div className="engine-guide-inner">
         <header className="engine-guide-heading"><div><p className="eyebrow">Game Dev · Java Lab</p><h2 id="engine-guide-title">Dokumentacja silnika</h2></div><button type="button" className="button button--ghost" aria-label="Zamknij dokumentację" onClick={()=>setOpen(false)}>Zamknij ×</button></header>
-        <nav className="engine-guide-nav" aria-label="Rozdziały dokumentacji">
-          {[['concept','Koncepcja'],['architecture','Architektura'],['components','Komponenty i API'],['genres','Jak tworzyć gry'],['ui','UI i przykłady'],['assets','Assety'],['animations','Animacje'],['motion','Ruch i sekwencje']].map(([id,label])=><button type="button" key={id} aria-current={section===id?'page':undefined} className={section===id?'is-active':''} onClick={()=>setSection(id)}>{label}</button>)}
-        </nav>
+        <GuideNavigation section={section} onChange={setSection} language="java"/>
         <div className="engine-guide-content">
           {section==='concept'&&<>
             <h3>Obiekt + komponenty = zachowanie</h3>
@@ -87,6 +88,7 @@ export default function EngineGuide() {
             {!entries.length&&<p>Brak wyników. Spróbuj nazwy klasy lub słowa „ruch”, „grafika”, „AI”.</p>}
             <p>Tekstury: player (bohater RPG), slime / slime-blue (niebieski), slime-red (czerwony), bat, coin, heart, gem, projectile, potion, tree, grass, dirt, stone, sand, wood, leaves, water, coal-ore, chest. Podaj nazwę w konstruktorze Sprite lub TileMap.</p>
           </>}
+          {section==='skills'&&<SkillCookbook language="java" project={survivorExample}/>}
           {section==='ui'&&<UIExamples language="java"/>}
           {section==='assets'&&<AssetCatalog language="java"/>}
           {section==='animations'&&<AnimationCatalog language="java"/>}
