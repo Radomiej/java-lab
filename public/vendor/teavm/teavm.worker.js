@@ -2,7 +2,7 @@ import { createOutputCapture, createFrameGate, FRAME_OUTPUT_LIMIT } from './runt
 import { prepareJavaSources } from "./source-path.js";
 import { disposeGameRuntime, invokeGameExport } from "./game-lifecycle.js";
 import { acceptsSceneInput } from './input-transport.js';
-import { formatJavaRuntimeError } from './java-errors.js';
+import { formatJavaRuntimeError, readJavaError } from './java-errors.js';
 import {parseAssertionOutput} from './assertion-output.js';
 import {checkClassStructure} from './class-metadata.js';
 
@@ -146,6 +146,7 @@ async function compileAndRun(message) {
     const errors = createOutputCapture();
     const assertionLines = new Map();
     let failedCriterion;
+    let app;
     const previousLog = console.log;
     const previousError = console.error;
     console.log = (...parts) => {
@@ -180,7 +181,7 @@ async function compileAndRun(message) {
           Object.entries(test.expected || {}).every(([axis, value]) => Math.abs(rect[axis === "x" ? 0 : 1] - value) < 0.01));
         behaviorResults.push({ passed, label: test.label, detail: passed ? "Zachowanie gry jest poprawne." : `Niepoprawna pozycja gracza: ${rect?.join(", ") || "brak prostokąta"}` });
       }
-      const app = await load(generatedWasm);
+      app = await load(generatedWasm);
       const mainResult = app.exports.main([]);
       if (message.mode === "game") startGameRuntime(app, message.id, message.frameAcknowledgements === true);
       else {
@@ -194,6 +195,8 @@ async function compileAndRun(message) {
           output: output.text,
           error: failedCriterion.slice('LAB_CHECK_FAILED:'.length) };
       }
+      const javaMessage=readJavaError(app);
+      if(javaMessage){const reported=new Error(javaMessage);reported.stack=error?.stack;throw reported;}
       throw error;
     } finally {
       console.log = previousLog;
@@ -276,7 +279,7 @@ function startGameRuntime(app, gameId, frameAcknowledgements = false) {
       emitFrame();
     } catch (error) {
       stopGameRuntime();
-      self.postMessage({ command: "game-error", gameId, error: formatJavaRuntimeError(error) });
+      self.postMessage({ command: "game-error", gameId, error: formatJavaRuntimeError(error,readJavaError(app)), technicalDetails:String(error?.stack||error) });
     }
   }, 16);
 }
@@ -336,7 +339,7 @@ function stopGameRuntime() {
   try { disposeGameRuntime(previousRuntime); }
   catch (error) {
     ok = false;
-    self.postMessage({ command: "game-error", gameId: previousRuntime.gameId, error: formatJavaRuntimeError(error) });
+    self.postMessage({ command: "game-error", gameId: previousRuntime.gameId, error: formatJavaRuntimeError(error,readJavaError(previousRuntime.app)), technicalDetails:String(error?.stack||error) });
   } finally {
     console.log = previousLog; console.error = previousError;
     for (const [level, capture] of [["log", logs], ["error", errors]]) {

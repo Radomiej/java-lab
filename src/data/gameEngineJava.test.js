@@ -133,7 +133,7 @@ it('supports top-down running, platformer grounding and input bindings added dur
 public class ControllerTests {
  static void check(boolean ok,String label){if(!ok)throw new AssertionError(label);}
  public static void main(String[] args){
-  Game g=new Game();GameObject p=g.createObject("player").setPosition(100,100);Sprite sprite=p.addComponent(new Sprite());
+  Game g=new Game();GameObject p=g.createObject("player").setPosition(100,100);Sprite sprite=p.addComponent(new Sprite());p.addComponent(new Collider2D(24,24));
   TopDownCharacterController2D c=p.addComponent(new TopDownCharacterController2D());
   Component movement=p.addComponent(new Component(){public void onUpdate(double dt){c.move(1,1);}});
   g.start();g.step(0.1);check(c.isWalk()&&!c.isRunning(),"walking state");
@@ -351,7 +351,8 @@ public class ColliderApiTests {
   Game g=new Game();
   GameObject wall=g.createObject("wall").setPosition(100,100);Collider2D box=wall.addComponent(new Collider2D(40,20));
   GameObject coin=g.createObject("coin").setPosition(200,100);CircleCollider2D circle=coin.addComponent(new CircleCollider2D(10).asTrigger());
-  GameObject ghost=g.createObject("ghost").setPosition(130,300);ghost.addComponent(new CharacterController2D());
+  GameObject ghost=g.createObject("ghost").setPosition(130,300);// collider-less objects are not physical bodies.
+
   GameObject mover=g.createObject("mover").setPosition(100,300);mover.addComponent(new Collider2D(20,20));
   final CharacterController2D v=mover.addComponent(new CharacterController2D());
   mover.addComponent(new Component(){public void onUpdate(double d){v.move(1,0,400);}});

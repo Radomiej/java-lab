@@ -1,3 +1,4 @@
+import {diagnosticsText} from './services/javaDiagnostics.js';
 import {createCourseRoutes} from './services/courseRoutes.js';
 import {useCourseRoute} from './hooks/useCourseRoute.js';
 import { trackLabEvent, setLabContext } from './services/labAnalytics.js';
@@ -34,14 +35,6 @@ function taskEntryFile(task) {
   return task?.engine ? 'GameMain.java' : 'Main.java';
 }
 
-function diagnosticsText(diagnostics = []) {
-  return diagnostics.map((diagnostic) => {
-    const location = diagnostic.fileName
-      ? `${diagnostic.fileName}${diagnostic.lineNumber ? `:${diagnostic.lineNumber}` : ""}: `
-      : "";
-    return `${location}${diagnostic.message || "Nieznany błąd kompilatora."}`;
-  }).join("\n");
-}
 
 export default function App() {
   const [featureFlags, setFeatureFlags] = useState(() => getFeatureFlags());
@@ -90,7 +83,7 @@ export default function App() {
   useEffect(() => () => teavmRunner.dispose(), [teavmRunner]);
   useEffect(() => {
     const onGameError = (event) => setRunner((current) => ({
-      ...current, status: "error", error: event.detail.error, stage: "Błąd pętli gry",
+      ...current, status: "error", error: event.detail.error, technicalDetails:event.detail.technicalDetails||"", stage: "Błąd pętli gry",
     }));
     window.addEventListener("java-lab-game-error", onGameError);
     const onRenderError = (event) => {
@@ -252,6 +245,7 @@ export default function App() {
         status: result.ok === false ? "error" : "ready",
         output: result.output || "",
         error: result.ok === false ? result.error || diagnosticsText(result.diagnostics) : result.error || null,
+        technicalDetails:result.stack||"",
         stage: result.phase || "",
         diagnostics: result.diagnostics || [],
         classVersions: result.classVersions || [],

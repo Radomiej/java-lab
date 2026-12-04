@@ -134,7 +134,7 @@ public final class Physics2D {
     static void step(Game game,java.util.ArrayList<GameObject> objects,double delta) {
         SpatialHash2D grid=build(objects);game.physics.queryIndex=grid;game.physics.queryRevision=game.spatialRevision;java.util.HashSet<Long> sent=new java.util.HashSet<>();game.physics.candidates=game.physics.narrowPhaseTests=0;game.physics.stats.candidates=game.physics.stats.narrowPhaseTests=0;
         for(GameObject o:objects){
-            CharacterController2D v=o.getComponent(CharacterController2D.class);if(!ready(o)||v==null||!v.enabled||!v.created)continue;
+            CharacterController2D v=o.getComponent(CharacterController2D.class);if(live(o)&&v!=null&&v.enabled&&v.created)v.validateCollider();if(!ready(o)||v==null||!v.enabled||!v.created)continue;
             double dx=v.velocity.x*delta,dy=v.velocity.y*delta;
             Projectile2D p=o.getComponent(Projectile2D.class);
             if(p!=null&&p.enabled){

@@ -13,15 +13,21 @@ import engine.*;
 import org.teavm.jso.JSExport;
 public class GameLauncher {
     private static GameMain game;
-    public static void main(String[] args) { game = new GameMain(); game.start(); }
-    @JSExport public static void tick(double delta) { game.step(delta); }
+    private static String lastError="";
+    private static RuntimeException record(Throwable error) {
+        lastError=String.valueOf(error);
+        return new RuntimeException(lastError,error);
+    }
+    public static void main(String[] args) { try { game = new GameMain(); game.start(); } catch(Throwable error){throw record(error);} }
+    @JSExport public static String errorText() { return lastError; }
+    @JSExport public static void tick(double delta) { try { game.step(delta); } catch(Throwable error){throw record(error);} }
     @JSExport public static String frame() { return GameCanvas.frame(); }
     @JSExport public static void setKey(String key, boolean pressed) { game.input.setKey(key, pressed); }
     @JSExport public static void setPointer(double x,double y) { game.input.setPointer(x,y); }
     @JSExport public static void setMouseButton(int button,boolean pressed) { game.input.setMouseButton(button,pressed); }
     @JSExport public static void clearInput() { game.input.clear(); }
     @JSExport public static void resize(double width, double height) { GameCanvas.setSize(width, height); }
-    @JSExport public static void dispose() { game.dispose(); }
+    @JSExport public static void dispose() { try { game.dispose(); } catch(Throwable error){throw record(error);} }
     @JSExport public static void setDebug(boolean enabled) { game.debug = enabled; }
 }
 `;

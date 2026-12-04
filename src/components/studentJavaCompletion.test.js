@@ -1,7 +1,7 @@
 import {expect,test} from 'vitest';
 import {createJavaCompletionProvider} from './javaIntellisense.js';
 const monaco={languages:{CompletionItemKind:{Method:1,Field:2,Class:3},CompletionItemInsertTextRule:{InsertAsSnippet:4}}};
-function model(source) {return {getValue:()=>source,getOffsetAt:()=>source.length,getLineContent:()=>source.split('\n').at(-1),getWordUntilPosition:()=>({word:'',startColumn:1,endColumn:1})};}
+function model(source,word='') {return {getValue:()=>source,getOffsetAt:()=>source.length,getLineContent:()=>source.split('\n').at(-1),getWordUntilPosition:()=>({word,startColumn:Math.max(1,source.length-word.length+1),endColumn:source.length+1})};}
 
 test('suggests new instance methods, inherited members and fields from current unsaved files',()=>{
   let files={'Hero.java':'class Base { int hp; void heal(int amount) {} } class Hero extends Base { void run() {} }'};
@@ -64,6 +64,58 @@ test('resolves member access on locals and offers length on arrays',()=>{
   expect(provider.provideCompletionItems(model('class Main { void play() { int[] scores = {}; scores.'),{lineNumber:1,column:62}).suggestions.map(s=>s.label)).toContain('length');
 });
 
+test('offers correctly typed missing methods inherited from interfaces',()=>{
+  const provider=createJavaCompletionProvider(monaco);
+  const src='interface Parent { boolean ready(int attempts); } interface Child extends Parent { String name(String firstName); java.util.List<String> values(); } class Main implements Child { ';
+  const items=provider.provideCompletionItems(model(src),{lineNumber:1,column:src.length+1}).suggestions;
+  const ready=items.find(s=>s.label==='ready'&&s.detail?.startsWith('Implementuj:'));
+  const name=items.find(s=>s.label==='name'&&s.detail?.startsWith('Implementuj:'));
+  const values=items.find(s=>s.label==='values'&&s.detail?.startsWith('Implementuj:'));
+  expect(ready.insertText).toContain('public boolean ready(int ${1:attempts})');
+  expect(ready.insertText).toContain('return false;');
+  expect(name.insertText).toContain('public String name(String ${1:firstName})');
+  expect(name.insertText).toContain('return null;');
+  expect(values.insertText).toContain('public java.util.List<String> values()');
+  expect(values.insertText).toContain('return null;');
+});
+
+test('does not reoffer implemented signatures or interface default, static, and private methods',()=>{
+  const provider=createJavaCompletionProvider(monaco);
+  const src='interface Ops { void run(String value); default void ready() {} static void helper() {} private void hidden() {} } class Main implements Ops { public void run(String otherName) {} ';
+  const items=provider.provideCompletionItems(model(src),{lineNumber:1,column:src.length+1}).suggestions;
+  const implementations=items.filter(s=>s.detail?.startsWith('Implementuj:'));
+  expect(items.map(s=>s.label)).toContain('run');
+  expect(implementations.map(s=>s.label)).not.toContain('run');
+  expect(implementations.map(s=>s.label)).not.toContain('ready');
+  expect(implementations.map(s=>s.label)).not.toContain('helper');
+  expect(implementations.map(s=>s.label)).not.toContain('hidden');
+});
+
+test('uses the class under the cursor when an interface precedes it in the file',()=>{
+  const provider=createJavaCompletionProvider(monaco);
+  const src='interface Renderable { void render(); } class Main implements Renderable { ';
+  const items=provider.provideCompletionItems(model(src),{lineNumber:1,column:src.length+1}).suggestions;
+  expect(items.find(s=>s.label==='render'&&s.detail?.startsWith('Implementuj:'))?.insertText).toContain('public void render()');
+});
+
+test('filters implementation snippets while typing a method prefix',()=>{
+  const provider=createJavaCompletionProvider(monaco);
+  const src='interface Renderable { void render(); } class Main implements Renderable { public re';
+  const items=provider.provideCompletionItems(model(src,'re'),{lineNumber:1,column:src.length+1}).suggestions;
+  expect(items.map(s=>s.label)).toContain('render');
+  const snippet=items.find(s=>s.label==='render'&&s.detail?.startsWith('Implementuj:'))?.insertText;
+  expect(snippet).toContain('void render()');
+  expect(snippet).not.toContain('@Override');
+  expect(snippet).not.toContain('public');
+});
+
+test('offers implementations from supported Swing interface sources',()=>{
+  const provider=createJavaCompletionProvider(monaco);
+  const src='class Main implements DocumentListener { ';
+  const items=provider.provideCompletionItems(model(src),{lineNumber:1,column:src.length+1}).suggestions;
+  expect(items.find(s=>s.label==='insertUpdate'&&s.detail?.startsWith('Implementuj:'))?.insertText).toContain('public void insertUpdate(DocumentEvent ${1:e})');
+});
+
 // Podpowiedzi bazowych typów JDK i przestrzeni swingx — statyczny dostęp
 // po nazwie klasy oraz instancyjne metody na zmiennych lokalnych.
 test('suggests static JDK members on wrapper classes and Math',()=>{
@@ -100,4 +152,21 @@ test('offers JDK and Swing class names at top level',()=>{
   const src='class Main { void m() { JButton';
   const labels=provider.provideCompletionItems(model(src),{lineNumber:1,column:src.length+1}).suggestions.map(s=>s.label);
   expect(labels).toContain('JButton');
+});
+
+test('does not duplicate an existing return type or Override annotation',()=>{
+ const provider=createJavaCompletionProvider(monaco);
+ for(const prefix of ['public String ','@Override\npublic String ']){
+  const src='interface Label { String read(); } class Main implements Label { '+prefix+'re';
+  const items=provider.provideCompletionItems(model(src,'re'),{lineNumber:1,column:src.length+1}).suggestions;
+  const method=items.find(item=>item.detail?.startsWith('Implementuj:'));
+  expect(method.insertText).toMatch(/^read\(/);expect(method.insertText).not.toContain('@Override');expect(method.insertText).not.toContain('public');expect(method.insertText).toContain('$0');
+ }
+});
+
+test('does not reimplement a parent abstract method supplied by a child default method',()=>{
+ const provider=createJavaCompletionProvider(monaco);
+ const source='interface Parent { void ready(); } interface Child extends Parent { default void ready() {} } class Main implements Child { ';
+ const items=provider.provideCompletionItems(model(source),{lineNumber:1,column:source.length+1}).suggestions;
+ expect(items.filter(item=>item.detail?.startsWith('Implementuj:')).map(item=>item.label)).not.toContain('ready');
 });

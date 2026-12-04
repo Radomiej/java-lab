@@ -86,10 +86,16 @@ public class CharacterController2D extends Component {
     private final Vector2 direction = new Vector2(1,0);
     public Vector2 getDirection() { return direction.copy(); }
     public boolean constrainToBounds = true;
+    final void validateCollider() {
+        Collider2D collider=getComponent(Collider2D.class);
+        if(collider==null||!collider.enabled)
+            throw new IllegalStateException("Obiekt "+gameObject.name+" → "+componentName()+": "+(collider==null?"brakuje Collider2D":"Collider2D jest wyłączony")+". Dodaj lub włącz Collider2D (także CircleCollider2D) na tym samym obiekcie.");
+    }
     /** Hook silnika wykonywany po ruchu i kolizjach. */
     public void onAfterMove(double delta) {}
     public void move(double x, double y) { move(x, y, 120); }
     public void move(double x, double y, double speed) {
+        if(created&&enabled&&gameObject.active)validateCollider();
         if(!Double.isFinite(x)||!Double.isFinite(y)||!Double.isFinite(speed)||speed<0)throw new IllegalArgumentException("Niepoprawny ruch");
         double length = Math.sqrt(x * x + y * y);
         if(length>0)direction.set(x/length,y/length);
@@ -129,11 +135,34 @@ public abstract class Component {
     public final int removeComponents(Class<?> type) { return gameObject.removeComponents(type); }
     public final <T extends Component> T requireComponent(Class<T> type) {
         T component = getComponent(type);
-        if (component == null) throw new IllegalArgumentException("Brak wymaganego komponentu");
+        if (component == null) throw new IllegalStateException("Obiekt "+(gameObject==null?"bez właściciela":gameObject.name)+" → "+componentName()+": brakuje wymaganego komponentu "+type.getSimpleName()+". Dodaj go na tym samym GameObject przed uruchomieniem.");
         return component;
     }
-    final void initialize() { if (!created && !removed) { created = true; onCreate(); } }
-    final void disposeComponent() { if (!destroyed) { destroyed = true; if(created)onDestroy(); } }
+    final String componentName() {
+        try {
+            String name=String.valueOf(this);if(name==null||name.length()==0)return "Component";
+            int at=name.indexOf('@'); if(at>=0)name=name.substring(0,at);
+            int dot=name.lastIndexOf('.'); return dot>=0?name.substring(dot+1):name;
+        } catch(RuntimeException ignored) { return "Component"; }
+    }
+    final void invoke(String phase,double delta,GameObject other) {
+        try {
+            switch(phase) {
+                case "onCreate": onCreate(); break;
+                case "onUpdate": onUpdate(delta); break;
+                case "onLateUpdate": onLateUpdate(delta); break;
+                case "onDrawUI": onDrawUI(); break;
+                case "onDrawBackground": onDrawBackground(); break;
+                case "onTrigger": onTrigger(other); break;
+                case "onCollision": onCollision(other); break;
+                case "onDestroy": onDestroy(); break;
+            }
+        } catch(RuntimeException failure) {
+            throw new IllegalStateException("Obiekt "+(gameObject==null?"bez właściciela":gameObject.name)+" → "+componentName()+"."+phase+"(): "+String.valueOf(failure),failure);
+        }
+    }
+    final void initialize() { if (!created && !removed) { created = true; invoke("onCreate",0,null); } }
+    final void disposeComponent() { if (!destroyed) { destroyed = true; if(created)invoke("onDestroy",0,null); } }
 }
 `,
   "ComponentChange.java": `package engine;
@@ -218,7 +247,7 @@ public class Game {
                 if (object.destroyed) continue;
                 for (Component component : object.getComponents()) {
                     if (disposed || object.destroyed) break;
-                    if (!component.created && !component.removed) { pending = true; component.initialize(); }
+                    if (!component.created && !component.removed) { pending = true; component.initialize(); if(component instanceof CharacterController2D&&component.enabled&&object.active)((CharacterController2D)component).validateCollider(); }
                 }
             }
             if (!pending) return;
@@ -247,18 +276,18 @@ public class Game {
             for(GameObject o:snapshot)if(o.active&&!o.destroyed)for(Button b:o.getComponents(Button.class))if(b.enabled&&b.created&&!b.removed)buttons.add(b);
             java.util.Collections.reverse(buttons);
             buttons.sort((a,b)->{int n=Integer.compare(b.layer,a.layer);if(n==0)n=Integer.compare(b.order,a.order);return n;});
-            for(Button b:buttons)if(b.enabled&&b.gameObject.active&&!b.gameObject.destroyed&&!b.removed)b.onUpdate(delta);
+            for(Button b:buttons)if(b.enabled&&b.gameObject.active&&!b.gameObject.destroyed&&!b.removed)b.invoke("onUpdate",delta,null);
             for(String mode:new String[]{"UI","WORLD"}){
                 if(mode.equals("WORLD")){time.deltaTime=paused?0:delta;time.elapsed+=time.deltaTime;}
                 if(mode.equals("WORLD")&&paused)continue;
                 if(mode.equals("WORLD"))onUpdate(delta);
                 for(int i=0;i<snapshot.size()&&!disposed;i++){
                     GameObject o=snapshot.get(i);if(!o.active||o.destroyed)continue;
-                    for(Component c:components.get(i))if(!(c instanceof Button)&&c.enabled&&c.created&&!c.removed&&!o.destroyed&&c.updateMode.equals(mode))c.onUpdate(delta);
+                    for(Component c:components.get(i))if(!(c instanceof Button)&&c.enabled&&c.created&&!c.removed&&!o.destroyed&&c.updateMode.equals(mode))c.invoke("onUpdate",delta,null);
                 }
             }
             if (!disposed&&!paused) Physics2D.step(this, snapshot, delta);
-            for(GameObject o:getObjects())if(o.active&&!o.destroyed)for(Component c:o.getComponents())if(c.enabled&&c.created&&!c.removed&&(c.updateMode.equals("UI")||!paused))c.onLateUpdate(c.updateMode.equals("UI")?delta:time.deltaTime);
+            for(GameObject o:getObjects())if(o.active&&!o.destroyed)for(Component c:o.getComponents())if(c.enabled&&c.created&&!c.removed&&(c.updateMode.equals("UI")||!paused))c.invoke("onLateUpdate",c.updateMode.equals("UI")?delta:time.deltaTime,null);
             double cameraX=0,cameraY=0;
             for(GameObject object:getObjects()) {
                 Camera2D camera=object.getComponent(Camera2D.class);
@@ -266,7 +295,7 @@ public class Game {
             }
             if(!disposed) GameCanvas.drawView(cameraX,cameraY);
             java.util.ArrayList<TileMap> tiles=new java.util.ArrayList<>();
-            if(!disposed)for(GameObject o:getObjects())if(o.active&&!o.destroyed)for(Component c:o.getComponents())if(c.enabled&&c.created&&!c.removed){if(c instanceof TileMap)tiles.add((TileMap)c);else c.onDrawBackground();}
+            if(!disposed)for(GameObject o:getObjects())if(o.active&&!o.destroyed)for(Component c:o.getComponents())if(c.enabled&&c.created&&!c.removed){if(c instanceof TileMap)tiles.add((TileMap)c);else c.invoke("onDrawBackground",0,null);}
             tiles.sort((a,b)->{int n=Integer.compare(a.layer,b.layer);return n==0?Integer.compare(a.order,b.order):n;});for(TileMap tile:tiles)tile.onDrawBackground();
             java.util.ArrayList<Component> renderers=new java.util.ArrayList<>();
             for(GameObject o:getObjects())if(o.active&&!o.destroyed)for(Component c:o.getComponents())if(c.enabled&&c.created&&!c.removed&&(c instanceof Sprite||c instanceof ShapeRenderer||c instanceof TextRenderer||c instanceof NinePatch||c instanceof Button||c instanceof ProgressBar))renderers.add(c);
@@ -277,7 +306,7 @@ public class Game {
                 if(c instanceof Sprite){Sprite r=(Sprite)c;GameCanvas.drawSprite(r.texture,x,y,r.width,r.height,o.transform.rotation,o.transform.scale.x*(r.flipX?-1:1),o.transform.scale.y*(r.flipY?-1:1));}
                 else if(c instanceof EffectRenderer2D){((EffectRenderer2D)c).drawEffect(x,y);}
                 else if(c instanceof ShapeRenderer){ShapeRenderer r=(ShapeRenderer)c;if("circle".equals(r.shape))GameCanvas.drawCircle(x,y,r.radius,r.color,o.transform.rotation,o.transform.scale.x,o.transform.scale.y);else GameCanvas.drawShape(x,y,r.width,r.height,r.color,o.transform.rotation,o.transform.scale.x,o.transform.scale.y);}
-                else c.onDrawUI();
+                else c.invoke("onDrawUI",0,null);
             }
             if (!disposed) GameCanvas.drawDebugState(debug);
             if (!disposed) for (GameObject object : getObjects()) {
@@ -290,7 +319,7 @@ public class Game {
             }
             if(!disposed)onDrawUI();
             if (!disposed) for (GameObject object : getObjects()) for (Component component : object.getComponents())
-                if(object.active&&!object.destroyed&&component.created&&component.enabled&&!component.removed&&!(component instanceof TextRenderer||component instanceof NinePatch||component instanceof Button||component instanceof ProgressBar))component.onDrawUI();
+                if(object.active&&!object.destroyed&&component.created&&component.enabled&&!component.removed&&!(component instanceof TextRenderer||component instanceof NinePatch||component instanceof Button||component instanceof ProgressBar))component.invoke("onDrawUI",0,null);
         } finally { flush(); input.endFrame(); stepping=false; }
     }
     private static int renderSpace(Component c){UITransform ui=c.getComponent(UITransform.class);if(ui!=null&&ui.enabled)return 1;String space=c instanceof Sprite?((Sprite)c).space:c instanceof ShapeRenderer?((ShapeRenderer)c).space:c instanceof NinePatch?((NinePatch)c).space:c instanceof Button?((Button)c).space:c instanceof ProgressBar?((ProgressBar)c).space:((TextRenderer)c).space;return space.equals("screen")?1:0;}
@@ -500,7 +529,7 @@ public class GameObject {
         for (Component component : getComponents()) {
             if (destroyed || other.destroyed || !active || !other.active) return;
             if (component.created && !component.removed && component.enabled) {
-                if (trigger) component.onTrigger(other); else component.onCollision(other);
+                component.invoke(trigger?"onTrigger":"onCollision",0,other);
             }
         }
     }
@@ -513,7 +542,7 @@ public class GameObject {
         try {
             for (Component component : snapshot) {
                 if (!active || destroyed || (game != null && game.isDisposed())) break;
-                if (!component.removed && component.created && component.enabled) component.onUpdate(delta);
+                if (!component.removed && component.created && component.enabled) component.invoke("onUpdate",delta,null);
             }
         } finally { updating = false; if (game == null) { flushRemoved(); if (destroyed) cleanup(); } }
     }
