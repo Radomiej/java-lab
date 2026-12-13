@@ -22,10 +22,11 @@ public class CircleTest {public static void main(String[] args){
  Game g=new Game();GameCanvas.setSize(640,360);
  GameObject p=g.createObject("Circle").setPosition(100,80);p.addComponent(ShapeRenderer.circle(12,"#f00"));p.addComponent(new CircleCollider2D(7));p.transform.scale.set(2,3);
  g.createObject("Box").setPosition(40,30).addComponent(new ShapeRenderer(40,20,"#fff"));
+ // Camera centered at (0, 0) places the world origin at (320, 180) before offsets.
  Camera2D camera=g.createObject("Camera").addComponent(new Camera2D());camera.offsetX=20;camera.offsetY=10;
  g.start();g.step(0);String frame=GameCanvas.frame();
- if(!frame.contains("circle|80.0|70.0|12.0|#f00|0.0|2.0|3.0"))throw new AssertionError(frame);
- if(!frame.contains("rect|20.0|20.0|40.0|20.0|#fff"))throw new AssertionError(frame);
+ if(!frame.contains("circle|400.0|250.0|12.0|#f00|0.0|2.0|3.0"))throw new AssertionError(frame);
+ if(!frame.contains("rect|340.0|200.0|40.0|20.0|#fff"))throw new AssertionError(frame);
  if(p.getComponent(CircleCollider2D.class).radius!=7)throw new AssertionError("Collider changed");
  for(double r:new double[]{-1,Double.NaN,Double.POSITIVE_INFINITY}){try{ShapeRenderer.circle(r,"#fff");throw new AssertionError("Accepted radius");}catch(IllegalArgumentException expected){}}
  g.dispose();System.out.print("CIRCLE PASS");}}
