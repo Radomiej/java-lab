@@ -344,7 +344,8 @@ export default function App() {
         : null
     : null;
 
-  return <><AppShell sidebar={sidebar} main={main} inspector={inspector} />{isPlayground&&gameDevEnabled&&<GameTutor key={playground.revision} project={playground.project} projectRevision={playground.revision} onInspect={async (snapshot, options) => {
+  const warning = isPlayground ? playground.storageWarning : progress.storageWarning;
+  return <><AppShell sidebar={sidebar} main={<>{warning && <p role="alert">{warning}</p>}{main}</>} inspector={inspector} />{isPlayground&&gameDevEnabled&&<GameTutor key={playground.revision} project={playground.project} projectRevision={playground.revision} onInspect={async (snapshot, options) => {
       const inspection = await inspectTutorProject(snapshot, options);
       if (options.includeScreenshot) {
         const current = tutorRunSource.current === projectSourceKey(snapshot.files) && runner.status === 'ready';

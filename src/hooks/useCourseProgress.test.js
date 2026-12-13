@@ -71,3 +71,34 @@ describe("useCourseProgress", () => {
     expect(result.current.completedTasks).toEqual([]);
   });
 });
+
+it('serializes overlapping tab edits, keeps independent routes and respects reset', async () => {
+  localStorage.clear();
+  const writes = [];
+  Object.defineProperty(navigator, 'locks', {configurable:true, value:{
+    request: (_key, write) => { writes.push(write); return Promise.resolve(); },
+  }});
+  try {
+    const left=renderHook(()=>useCourseProgress(allLessons));
+    const right=renderHook(()=>useCourseProgress(allLessons));
+    const first = allLessons[0].tasks[0].id, second = allLessons[1].tasks[0].id;
+    act(()=>{
+      left.result.current.selectLesson(allLessons[1].id);
+      left.result.current.updateFiles(second, {'Main.java':'left'});
+      right.result.current.updateFiles(first, {'Main.java':'right'});
+      left.result.current.markTaskComplete(second);
+    });
+    act(()=>writes.splice(0).forEach(write=>write()));
+    expect(left.result.current.selectedLessonId).toBe(allLessons[1].id);
+    expect(right.result.current.selectedLessonId).toBe(allLessons[0].id);
+    expect(left.result.current.filesByTask).toMatchObject({[first]:{'Main.java':'right'},[second]:{'Main.java':'left'}});
+    act(()=>{
+      left.result.current.resetTask(first);
+      right.result.current.updateFiles(first, {'Main.java':'stale'});
+    });
+    act(()=>writes.splice(0).forEach(write=>write()));
+    const persisted=JSON.parse(localStorage.getItem('java-lab-progress-v1'));
+    expect(persisted.filesByTask[first]).toBeUndefined();
+    expect(persisted.completedTasks).toContain(second);
+  } finally { delete navigator.locks; localStorage.clear(); }
+});

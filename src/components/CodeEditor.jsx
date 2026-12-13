@@ -82,7 +82,10 @@ export default function CodeEditor({
     const listener=model.onDidChangeContent(event => {
       if (reverting) return;
       const next = model.getValue();
-      if (acceptEditorChange(() => onCodeChangeRef.current(file, next), setEditError, () => {
+      if (acceptEditorChange(() => {
+        // Model synchronization already represents accepted state, including edits from another tab.
+        if (!externalModelsRef.current.has(model)) onCodeChangeRef.current(file, next);
+      }, setEditError, () => {
         reverting = true;
         try { model.setValue(accepted); } finally { reverting = false; }
       })) {

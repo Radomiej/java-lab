@@ -1,3 +1,4 @@
+import { prepareJavaSources } from '../../public/vendor/teavm/source-path.js';
 import {gameEngineRuntimeFiles} from '../data/gameEngineRuntime.js';
 
 export function gameEditorFiles(files) {
@@ -46,4 +47,31 @@ export function prepareGameRequest(request) {
   const entry = request.mainClass === 'Main' || request.mainClass === 'GameMain' || request.mainClass === 'lab.GameLauncher'
     ? 'GameLauncher' : request.mainClass.replace(/^lab\./,'');
   return {...request,files,mainClass:`lab.${entry}`};
+}
+
+// Everything above the unchanged suffix may contain generated imports, a package,
+// or removed lines. Never guess a location by searching for repeated source text.
+export function editorDiagnostic(diagnostic, project, compiledFiles) {
+  const name = String(diagnostic.fileName ?? '').replace(/^.*[\\/]/, '');
+  const source = project.files[name];
+  const compiled = compiledFiles[name];
+  const line = Number(diagnostic.lineNumber);
+  const unknown = { ...diagnostic, fileName: name, lineNumber: null, columnNumber: null };
+  if (typeof source !== 'string' || typeof compiled !== 'string' || !Number.isInteger(line) || line < 1) return unknown;
+  const original = source.replace(/\bStudentGame\b/g, 'GameMain').split(/\r\n?|\n/);
+  const generated = compiled.split(/\r\n?|\n/);
+  const offset = generated.length - original.length;
+  if (line > generated.length || line <= offset) return unknown;
+  for (let i = generated.length - 1; i >= line - 1; i--) {
+    if (generated[i].trim() !== original[i - offset].trim()) return unknown;
+  }
+  const editorLine = original[line - offset - 1];
+  if (/^\s*(?:import\s+engine\.|package\s+lab\s*;)/.test(editorLine)) return unknown;
+  return { ...diagnostic, fileName: name, lineNumber: line - offset };
+}
+
+export function gameDiagnostics(result, files, editorFiles) {
+  if (!editorFiles || !result.diagnostics?.length) return result;
+  const compiled = Object.fromEntries(prepareJavaSources(files));
+  return { ...result, diagnostics: result.diagnostics.map(d => editorDiagnostic(d, { files: editorFiles }, compiled)) };
 }

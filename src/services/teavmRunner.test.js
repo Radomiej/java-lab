@@ -185,3 +185,32 @@ it('opts into ACK transport while remaining compatible with a legacy worker',asy
     expect(worker.postMessage).not.toHaveBeenCalled();
   } finally {runner.dispose();}
 });
+
+it('reports editor lines for game checks, play and inspection, even with repeated code and hidden sources', async () => {
+  const { prepareJavaSources } = await import('../../public/vendor/teavm/source-path.js');
+  const worker = createWorkerHarness({ stalled: true });
+  const runner = createTeaVMRunner({ workerFactory: () => worker });
+  const files = {
+    'GameMain.java': '\r\npublic class GameMain {\r\n  nope();\r\n  nope();\r\n}',
+    'Enemy.java': 'import engine.*;\nclass Enemy {\n  missing();\n}',
+    'JavaTest.java': 'class JavaTest {}',
+  };
+  try {
+    for (const options of [{mode:'console',mainClass:'JavaTest'}, {mode:'game',mainClass:'GameMain'}, {mode:'game',mainClass:'GameMain',compileOnly:true}]) {
+      worker.postMessage.mockClear();
+      const pending = runner.run({ ...options, files });
+      await vi.waitFor(() => expect(worker.postMessage.mock.calls.some(([m]) => m.command === 'compile-and-run')).toBe(true));
+      const [input] = worker.postMessage.mock.calls.find(([m]) => m.command === 'compile-and-run');
+      const compiled = Object.fromEntries(prepareJavaSources(input.files));
+      const line = file => compiled[file].split('\n').length - 1;
+      worker.emit({command:'result',id:input.id,ok:false,diagnostics:[
+        { fileName:'lab/GameMain.java', lineNumber:line('GameMain.java') },
+        { fileName:'lab\\Enemy.java', lineNumber:line('Enemy.java') },
+        { fileName:'GameMain.java', lineNumber:2 },
+        { fileName:'GameLauncher.java', lineNumber:11 },
+        ...(options.mode === 'console' ? [{fileName:'JavaTest.java',lineNumber:line('JavaTest.java')+1}] : []),
+      ]});
+      expect((await pending).diagnostics.map(d => d.lineNumber)).toEqual([4,3,null,null,...(options.mode === 'console' ? [null] : [])]);
+    }
+  } finally { runner.dispose(); }
+});

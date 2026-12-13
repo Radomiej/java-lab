@@ -1,4 +1,4 @@
-import {prepareGameRequest} from './gameWorkspace.js';
+import {gameDiagnostics, prepareGameRequest} from './gameWorkspace.js';
 import {prepareSwingRequest} from './swingWorkspace.js';
 
 const defaultWorkerFactory = () => new Worker("/vendor/teavm/teavm.worker.js?v=game-wrapper-16", { type: "module" });
@@ -165,6 +165,11 @@ export function createTeaVMRunner({ workerFactory = defaultWorkerFactory, timeou
 
   return {
     async run(payload, { onStage, onGameCommand, onSwingFrame, signal, timeout = timeoutMs } = {}) {
+      const editorFiles = payload.mode !== 'swing' && payload.files?.['GameMain.java']
+        ? { ...payload.files } : null;
+      if (editorFiles && payload.mode === 'console' && !['Main', 'GameMain'].includes(payload.mainClass)) {
+        delete editorFiles[payload.mainClass + '.java'];
+      }
       payload = payload.mode === 'swing' ? prepareSwingRequest(payload) : prepareGameRequest(payload);
       const runGeneration = generation;
       stopWatchdog();
@@ -195,7 +200,10 @@ export function createTeaVMRunner({ workerFactory = defaultWorkerFactory, timeou
           rejectPending(error);
           resetWorker();
         }, timeout);
-        pending.set(id, { resolve, reject, timeoutId, onStage, onGameCommand });
+        pending.set(id, {
+          resolve: result => resolve(gameDiagnostics(result, payload.files, editorFiles)),
+          reject, timeoutId, onStage, onGameCommand,
+        });
         worker.postMessage({ command: "compile-and-run", id, ...payload, frameAcknowledgements: true });
         const canvas = document.querySelector(".game-canvas");
         if (canvas) worker.postMessage({ command: "game-resize", width: 640, height: 480 });

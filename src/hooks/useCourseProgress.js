@@ -20,7 +20,7 @@ function sanitizeState(value, lessons) {
   const lesson = lessons.find((candidate) => candidate.id === migratedId)
     || lessons.find((candidate) => candidate.id === fallback.selectedLessonId)
     || lessons[0];
-  const validTrack = lessons.some((candidate) => candidate.track === value.selectedTrack);
+  const validTrack = lesson.id === migratedId && lessons.some((candidate) => candidate.track === value.selectedTrack);
   const availableTaskIds = new Set(lessons.flatMap((candidate) => candidate.tasks.map((task) => task.id)));
   return {
     selectedTrack: validTrack ? value.selectedTrack : lesson.track || fallback.selectedTrack,
@@ -33,11 +33,18 @@ function sanitizeState(value, lessons) {
 }
 
 export function useCourseProgress(lessons) {
-  const [savedState, setSavedState] = useLocalStorage(STORAGE_KEY, initialState(lessons));
+  const [savedState, setSavedState, storageWarning] = useLocalStorage(STORAGE_KEY, initialState(lessons));
   const state = useMemo(() => sanitizeState(savedState, lessons), [lessons, savedState]);
 
   const updateState = useCallback((updater) => {
-    setSavedState((current) => updater(sanitizeState(current, lessons)));
+    setSavedState((stored, local) => {
+      const current = sanitizeState(local, lessons);
+      return updater({
+        ...sanitizeState(stored, lessons),
+        selectedTrack: current.selectedTrack,
+        selectedLessonId: current.selectedLessonId,
+      }, current);
+    });
   }, [lessons, setSavedState]);
 
   const selectTrack = useCallback((trackId) => {
@@ -54,16 +61,16 @@ export function useCourseProgress(lessons) {
   }, [updateState]);
 
   const updateFiles = useCallback((taskId, patch) => {
-    updateState((current) => ({
-      ...current,
-      filesByTask: {
-        ...current.filesByTask,
-        [taskId]: {
-          ...(current.filesByTask[taskId] || {}),
-          ...patch,
-        },
-      },
-    }));
+    updateState((current, local) => {
+      const files = current.filesByTask[taskId] ?? {};
+      const before = local.filesByTask[taskId] ?? {};
+      const edits = Object.entries(patch).filter(([name]) => !Object.hasOwn(before, name) || Object.hasOwn(files, name));
+      if (!edits.length) return current;
+      return {
+        ...current,
+        filesByTask: { ...current.filesByTask, [taskId]: { ...files, ...Object.fromEntries(edits) } },
+      };
+    });
   }, [updateState]);
 
   const resetTask = useCallback((taskId) => {
@@ -109,6 +116,6 @@ export function useCourseProgress(lessons) {
     deleteFile,
     markTaskComplete,
     hardReset,
-    storageWarning: null,
+    storageWarning,
   };
 }
