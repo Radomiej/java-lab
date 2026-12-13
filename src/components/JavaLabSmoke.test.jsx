@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { within, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "../App.jsx";
 
@@ -123,15 +123,15 @@ describe("Java Lab workspace", () => {
     fireEvent.click(screen.getByRole('button',{name:'3. Zadanie'}));
     fireEvent.click(screen.getByRole('tab',{name:/Algorytmy/i}));
 
-    fireEvent.click(screen.getByRole('button',{name:/Sortowanie bąbelkowe/i}));
+    fireEvent.change(screen.getByRole('combobox',{name:'Wybierz lekcję'}), {target:{value:screen.getByRole('option',{name:/Sortowanie bąbelkowe/i}).value}});
     expect(screen.queryByRole('button',{name:'1. Nauka'})).not.toBeInTheDocument();
     expect(screen.getByText(/Teoria pod ręką/)).toBeInTheDocument();
     fireEvent.click(screen.getByText(/Przewidź i sprawdź/));
-    expect(screen.getByRole('button',{name:/Następny krok/})).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button',{name:/Następny krok/}));
-    expect(screen.getByText('Krok 2 / 11')).toBeInTheDocument();
+    expect(within(screen.getByText(/Przewidź i sprawdź/).closest('details')).getByRole('button',{name:/Następny krok/})).toBeInTheDocument();
+    fireEvent.click(within(screen.getByText(/Przewidź i sprawdź/).closest('details')).getByRole('button',{name:/Następny krok/}));
+    expect(within(screen.getByText(/Przewidź i sprawdź/).closest('details')).getByText('Krok 2 / 11')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button',{name:/Liczby pierwsze/i}));
+    fireEvent.change(screen.getByRole('combobox',{name:'Wybierz lekcję'}), {target:{value:screen.getByRole('option',{name:/Liczby pierwsze/i}).value}});
     expect(screen.getByRole('button',{name:'1. Nauka'})).toBeInTheDocument();
     expect(screen.getByRole('button',{name:'2. Quiz'})).toBeInTheDocument();
     expect(screen.getByRole('button',{name:'3. Zadanie'})).toBeInTheDocument();

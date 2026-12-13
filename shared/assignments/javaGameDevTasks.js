@@ -383,6 +383,7 @@ export const javaGameDevVariants = [
           'GameObject player = createObject("Player");',
           'player.setPosition(100, 100);',
           'player.addComponent(new ShapeRenderer(24, 24, "#4ade80"));',
+          'player.addComponent(new Collider2D(24, 24));',
           'player.addComponent(new CharacterController2D());',
           'player.addComponent(new Weapon());',
         ],
