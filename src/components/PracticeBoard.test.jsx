@@ -35,3 +35,11 @@ it.each(swingBasics)('renders each Swing exercise and its quiz in $id',lesson=>{
     view.unmount();
   }
 });
+
+it('changes the region assignment in the form model',()=>{
+  const lesson=swingBasics[2];
+  render(<LessonPilot lesson={lesson} learning={taskLearningFor(lesson.tasks[2].id)} activeTask={lesson.tasks[2]} completedTasks={[]}/>);
+  expect(screen.getByText(/NORTH → akcje/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'Tytuł u góry'}));
+  expect(screen.getByText(/NORTH → tytul/)).toBeInTheDocument();
+});

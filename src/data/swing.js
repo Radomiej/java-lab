@@ -6,7 +6,7 @@
 export const swingLesson = {
   id: 'swing-inf04',
   track: 'swing',
-  order: 703,
+  order: 704,
   title: 'Okienka Swing — wzorce INF.04',
   summary: 'Aplikacje desktopowe jak na egzaminie: JFrame, layouty, formularze i zdarzenia.',
   objective: 'Przećwiczysz budowę GUI w Swingu na przykładach w stylu zadań z egzaminu INF.04.',
@@ -803,18 +803,7 @@ public class Main {
         JButton wyczysc = new JButton("Wyczyść");
         JButton wyslij = new JButton("Wyślij");
 
-        // TODO 1 (NORTH): wyśrodkuj tytuł — SwingConstants.CENTER w konstruktorze
-        //  JLabel lub tytul.setHorizontalAlignment(...) — i pogrub:
-        //  tytul.setFont(new Font("Dialog", Font.BOLD, 14)).
-        //  Dodaj go do regionu BorderLayout.NORTH.
-
-        // TODO 2 (CENTER): zbuduj JPanel z new GridLayout(3, 2, 8, 8) i borderem
-        //  BorderFactory.createEmptyBorder(12, 12, 12, 12). Dodawaj na zmianę:
-        //  imie, imieField, nazwisko, nazwiskoField, klasa, klasaBox.
-        //  Cały panel dodaj do BorderLayout.CENTER.
-
-        // TODO 3 (SOUTH): JPanel z new FlowLayout(FlowLayout.RIGHT), dodaj
-        //  najpierw wyczysc, potem wyslij — i panel do BorderLayout.SOUTH.
+        // TODO Rozmieść tytuł, trzy pary pól oraz pasek przycisków.
 
         frame.setVisible(true);
     }

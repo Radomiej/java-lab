@@ -1,3 +1,4 @@
+import SwingLayoutBoard from './SwingLayoutBoard.jsx';
 import {AlgorithmBoard,EventBoard} from './PracticeBoard.jsx';
 import {algorithmInputs} from '../data/algorithmTrace.js';
 import { useEffect, useRef, useState } from 'react';
@@ -128,6 +129,7 @@ export default function LessonPilot({
 
     {algorithmInputs[activeTask.id] && <AlgorithmBoard key={activeTask.id} id={activeTask.id}/>}
     {["swing-events","swing-buttons"].includes(lesson.id) && taskIndex === 0 && <EventBoard key={lesson.id} gui={lesson.id === "swing-buttons"}/>}
+    {lesson.id === "swing-layouts" && <SwingLayoutBoard key={activeTask.id} step={taskIndex}/>}
     <div className="pilot-learning">
       <details className="pilot-disclosure" key={lesson.id} open>
         <summary><strong>Teoria pod ręką</strong><span>{learning.title}</span></summary>

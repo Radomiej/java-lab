@@ -1,3 +1,4 @@
+import {swingLayouts,swingLayoutLearning} from './swingLayouts.js';
 // The same Main.java runs on desktop Java. Only the browser compiler maps AWT imports.
 const eventMain = (body, fields = '') => `import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
@@ -164,3 +165,6 @@ export const swingBasics = ['ActionListener bez okna','Od zdarzenia do przycisku
     }),
   };
 });
+
+swingBasics.push(swingLayouts);
+Object.assign(swingBasicsLearning,swingLayoutLearning);

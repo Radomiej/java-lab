@@ -14,9 +14,9 @@ describe("Java Lab curriculum", () => {
   it("allocates an independent hundred-number block to each track", () => {
     expect(trackOrder).toHaveLength(7);
     expect(Object.keys(tracks)).toHaveLength(7);
-    expect(courseLessons).toHaveLength(59);
+    expect(courseLessons).toHaveLength(60);
     expect(allLessons.map((lesson) => lesson.order)).toEqual(
-      [101,102,103,104,201,202,203,204,301,302,303,304,...Array.from({length:20},(_,i)=>401+i),...Array.from({length:24},(_,i)=>501+i),601,701,702,703],
+      [101,102,103,104,201,202,203,204,301,302,303,304,...Array.from({length:20},(_,i)=>401+i),...Array.from({length:24},(_,i)=>501+i),601,701,702,703,704],
     );
     const algorithms = allLessons.filter(lesson => lesson.track === 'algorithms');
     expect(algorithms).toHaveLength(20);

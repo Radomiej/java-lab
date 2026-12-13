@@ -21,5 +21,5 @@ it('runs actions without booting the Swing UI',()=>{
 });
 it('keeps links to the old Swing exercises',()=>{
   const routes=createCourseRoutes([swingLesson]);
-  for(const route of routes) expect(resolveCourseRoute(routes,route.hash.replace('/703-','/701-'))).toBe(route);
+  for(const route of routes) for(const old of ['/701-','/703-']) expect(resolveCourseRoute(routes,route.hash.replace('/704-',old))).toBe(route);
 });
