@@ -1,3 +1,4 @@
+import CollectionBoard from './CollectionBoard.jsx';
 import SwingLayoutBoard from './SwingLayoutBoard.jsx';
 import {AlgorithmBoard,EventBoard} from './PracticeBoard.jsx';
 import {algorithmInputs} from '../data/algorithmTrace.js';
@@ -130,6 +131,7 @@ export default function LessonPilot({
     {algorithmInputs[activeTask.id] && <AlgorithmBoard key={activeTask.id} id={activeTask.id}/>}
     {["swing-events","swing-buttons"].includes(lesson.id) && taskIndex === 0 && <EventBoard key={lesson.id} gui={lesson.id === "swing-buttons"}/>}
     {lesson.id === "swing-layouts" && <SwingLayoutBoard key={activeTask.id} step={taskIndex}/>}
+    {lesson.id === "fundamentals-05" && <CollectionBoard step={taskIndex}/>}
     <div className="pilot-learning">
       <details className="pilot-disclosure" key={lesson.id} open>
         <summary><strong>Teoria pod ręką</strong><span>{learning.title}</span></summary>
@@ -143,7 +145,7 @@ export default function LessonPilot({
           <button type="button" className="pilot-return" onClick={focusTask}>Wróć do edytora ↓</button>
         </div>
       </details>
-      <details className="pilot-disclosure" key={activeTask.id} open={lesson.id === "swing-events" || lesson.id === "swing-buttons"}>
+      <details className="pilot-disclosure" key={activeTask.id} open={lesson.id === "fundamentals-05" || lesson.id === "swing-events" || lesson.id === "swing-buttons"}>
         <summary><strong>Przewidź i sprawdź</strong><span>{learning.question}</span><small>Opcjonalnie</small></summary>
         <div className="pilot-disclosure-body">
           <p><GameDevTerms text={learning.prediction.context} /></p>

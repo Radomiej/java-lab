@@ -1,3 +1,4 @@
+import {collections} from './collections.js';
 import {swingBasics} from './swingBasics.js';
 import { fundamentalsLessons } from "./lessons/fundamentals.js";
 import { objectLessons } from "./lessons/objects.js";
@@ -30,7 +31,7 @@ export const allLessons = numberLessons([
   ...inheritanceLessons,
   ...algorithmsLessons,
   ...gameDevLessons,
-].map(addIndependentTasks).map(withConsoleExpectations).map(withObjectAssertions).concat(playgroundLesson, ...swingBasics, swingLesson)).sort((left, right) => left.order - right.order);
+].map(addIndependentTasks).map(withConsoleExpectations).map(withObjectAssertions).concat(collections, playgroundLesson, ...swingBasics, swingLesson)).sort((left, right) => left.order - right.order);
 
 export function getLessonById(lessonId) {
   return allLessons.find((lesson) => lesson.id === lessonId) || allLessons[0];

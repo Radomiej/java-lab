@@ -20,6 +20,7 @@ export const javaQuizLessons = [
     "title": "Metody i odpowiedzialność",
     "order": 104
   },
+  {"id":"fundamentals-05","title":"Kolekcje w Javie","order":105},
   {
     "id": "objects-05",
     "title": "Klasa i obiekt",
