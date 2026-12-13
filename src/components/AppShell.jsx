@@ -1,3 +1,4 @@
+import {LabIcon} from './LabNavigation.jsx';
 import { useEffect, useRef, useState } from "react";
 import EngineGuide from './EngineGuide.jsx';
 
@@ -36,7 +37,7 @@ export default function AppShell({ sidebar, main, inspector }) {
       <button className="panel-resizer panel-resizer--sidebar" type="button" aria-label="Zmień szerokość panelu ścieżek" onPointerDown={(event) => startResize("sidebar", event)} />
       <main className="main-region">
         <header className="mobile-header">
-          <button className="icon-button" type="button" onClick={() => setSidebarOpen(true)} aria-label="Otwórz lekcje">☰</button>
+          <button className="icon-button" type="button" onClick={() => setSidebarOpen(true)} aria-label="Otwórz lekcje"><LabIcon name="menu"/></button>
           <span className="mobile-brand"><img className="brand-mark" alt="" src="/favicon.svg" /> Java Lab</span>
           <span className="mobile-status"><span className="status-dot" /> w przeglądarce</span>
         </header>

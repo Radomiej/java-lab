@@ -1,16 +1,9 @@
+import LabNavigation, {LabIcon} from './LabNavigation.jsx';
 import DailyProgress from './DailyProgress.jsx';
 import StudentIdentity from './StudentIdentity.jsx';
 const clientVersion=typeof __LAB_CLIENT_VERSION__==='string'?__LAB_CLIENT_VERSION__:'dev';
-function lessonIsComplete(lesson, completedTasks) {
-  return lesson.tasks.length > 0 && lesson.tasks.every((task) => completedTasks.includes(task.id));
-}
 
 export default function Sidebar({ tracks, trackOrder, lessons, selectedTrack, selectedLessonId, completedTasks, score, onResetScore, onTrackChange, onLessonChange, onOpenSettings, telemetry, generatorLevel = 'standard' }) {
-  const track = tracks[selectedTrack] || tracks[trackOrder[0]];
-  const trackLessons = lessons.filter((lesson) => lesson.track === selectedTrack);
-  const currentLesson=trackLessons.find(lesson=>lesson.id===selectedLessonId)||trackLessons[0];
-  const choose=(event,callback,id)=>{const picker=event.currentTarget.closest('details');picker.open=false;picker.querySelector('summary')?.focus();callback(id);};
-
   return (
     <nav className="sidebar" aria-label="Nawigacja kursu">
       <div className="sidebar-brand">
@@ -18,7 +11,7 @@ export default function Sidebar({ tracks, trackOrder, lessons, selectedTrack, se
         <div className="sidebar-brand-copy"><strong>Java Lab</strong></div>
         <button className="sidebar-settings-button" type="button" onClick={() => {
           if (window.confirm('Usunąć zaliczenia i zapisane pliki zadań? Codzienny reset zachowuje pliki.')) onOpenSettings();
-        }} aria-label="Usuń także pliki zadań" title="Usuń także pliki zadań">↺</button>
+        }} aria-label="Usuń także pliki zadań" title="Usuń także pliki zadań"><LabIcon name="delete"/></button>
       </div>
 
       <StudentIdentity telemetry={telemetry}/>
@@ -26,42 +19,13 @@ export default function Sidebar({ tracks, trackOrder, lessons, selectedTrack, se
       <DailyProgress completed={score} onReset={onResetScore} />
 
       <div className="sidebar-navigation-scroll">
-      <details className="sidebar-track-picker">
-      <summary className="sidebar-track-trigger" aria-label="Wybierz ścieżkę"><span className="track-icon" aria-hidden="true" style={{'--track-accent':track.accent}}>{track.icon}</span><span className="sidebar-track-current"><small>Ścieżka nauki</small><strong>{track.label}</strong></span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
-      <div className="track-list" role="tablist" aria-label="Ścieżki nauki">
-        {trackOrder.map((trackId) => {
-          const item = tracks[trackId];
-          return (
-            <button className={`track-button${selectedTrack === trackId ? " is-active" : ""}`} role="tab" aria-selected={selectedTrack === trackId} type="button" key={trackId} onClick={event => choose(event,onTrackChange,trackId)}>
-              <span className="track-icon" style={{ "--track-accent": item.accent }}>{item.icon}</span>
-              <span>{item.label}</span>
-              <span className="track-count">{lessons.filter((lesson) => lesson.track === trackId).length}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      </details>
-      <details className="sidebar-track-picker sidebar-lesson-picker" key={selectedTrack}>
-      <summary className="sidebar-track-trigger" aria-label="Wybierz lekcję"><span className="sidebar-track-current"><small>Lekcja {currentLesson?.order}</small><strong>{currentLesson?.title}</strong></span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
-      <div className="lesson-list">
-        {trackLessons.map((lesson) => (
-          <button className={`lesson-button${selectedLessonId === lesson.id ? " is-active" : ""}`} type="button" key={lesson.id} aria-current={selectedLessonId === lesson.id ? "page" : undefined} onClick={event=>choose(event,onLessonChange,lesson.id)}>
-            <span className="lesson-number">{String(lesson.order).padStart(2, "0")}</span>
-            <span className="lesson-copy"><strong>{lesson.title}</strong><small>{lesson.summary}</small><em>{lesson.track==='playground'?'swobodna praca':`${lesson.tasks.length} ${lesson.tasks.length===1?'zadanie':'zadania'}`}</em></span>
-            {lessonIsComplete(lesson, completedTasks) && <span className="lesson-check" aria-label="Ukończona">✓</span>}
-          </button>
-        ))}
-      </div>
-      </details>
-
-      {trackOrder.includes('playground') && selectedTrack !== 'playground' && <button className="track-button" type="button" onClick={()=>onTrackChange('playground')} title="Otwórz własny projekt gry"><span className="track-icon" aria-hidden="true">06</span><span>Playground · Własna gra</span></button>}
-      <a className="lab-exam-link" href="#egzamin">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
-          <rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 2h6v5H9zM8 13l3 3 5-6"/>
-        </svg>Egzamin próbny
+      <LabNavigation groups={trackOrder.map(id=>({...tracks[id],id}))} groupId={selectedTrack}
+        onGroupChange={onTrackChange} lessons={lessons} lessonId={selectedLessonId}
+        onLessonChange={onLessonChange} completed={lesson=>lesson.tasks.length>0 && lesson.tasks.every(t=>completedTasks.includes(t.id))}/>
+      {trackOrder.includes('playground') && selectedTrack !== 'playground' && <button className="lab-exam-link" type="button" onClick={()=>onTrackChange('playground')} title="Otwórz własny projekt gry"><LabIcon name="playground"/><span>Playground · Własna gra</span></button>}
+      <a className="lab-exam-link" href="#egzamin"><LabIcon name="exam"/>Egzamin próbny
       </a>
-      <a className="sidebar-generator" href={`#zadania?poziom=${generatorLevel}`}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h4m3 1v6m-3-3h6"/></svg>Generator zadań</a>
+      <a className="sidebar-generator" href={`#zadania?poziom=${generatorLevel}`}><LabIcon name="generator"/>Generator zadań</a>
 
       </div>
       <div className="sidebar-footer"><span>{lessons.length} lekcji</span><span className="offline-badge"><span className="status-dot" /> lokalnie</span><small className="sidebar-version" title={`Wersja laba: ${clientVersion}`}>v{clientVersion}</small></div>

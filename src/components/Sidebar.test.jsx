@@ -8,7 +8,7 @@ it('closes each selector and restores focus after selection', () => {
   const track=screen.getByLabelText('Wybierz ścieżkę'); fireEvent.click(track);
   fireEvent.click(screen.getByRole('tab',{name:/Beta/}));
   expect(onTrackChange).toHaveBeenCalledWith('b'); expect(track.closest('details').open).toBe(false); expect(track).toHaveFocus();
-  const lesson=screen.getByLabelText('Wybierz lekcję'); fireEvent.click(lesson);
-  fireEvent.click(screen.getByRole('button',{name:/102.*Two/}));
-  expect(onLessonChange).toHaveBeenCalledWith('two'); expect(lesson.closest('details').open).toBe(false); expect(lesson).toHaveFocus();
+  const lesson=screen.getByRole('combobox',{name:'Wybierz lekcję'}); lesson.focus();
+  fireEvent.change(lesson,{target:{value:'two'}});
+  expect(onLessonChange).toHaveBeenCalledWith('two'); expect(lesson).toHaveFocus();
 });
