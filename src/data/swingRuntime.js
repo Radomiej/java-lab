@@ -16,9 +16,9 @@ public interface WindowConstants {
 `,
   "SwingUtilities.java": `package swingx;
 public class SwingUtilities {
-    public static void invokeLater(Runnable r) { invokeLater(r); }
+    public static void invokeLater(Runnable r) { UiBridge.invokeLater(r); }
     public static void invokeAndWait(Runnable r) { r.run(); }
-    public static boolean isEventDispatchThread() { return isEventDispatchThread(); }
+    public static boolean isEventDispatchThread() { return UiBridge.isEventDispatchThread(); }
     public static Window getWindowAncestor(Component c) {
         for (Container p = c == null ? null : (c instanceof Window ? null : c.getParent()); p != null; p = p.getParent())
             if (p instanceof Window) return (Window) p;

@@ -170,7 +170,7 @@ export function createTeaVMRunner({ workerFactory = defaultWorkerFactory, timeou
       if (editorFiles && payload.mode === 'console' && !['Main', 'GameMain'].includes(payload.mainClass)) {
         delete editorFiles[payload.mainClass + '.java'];
       }
-      payload = payload.mode === 'swing' ? prepareSwingRequest(payload) : prepareGameRequest(payload);
+      payload = ['swing','events'].includes(payload.mode) ? prepareSwingRequest(payload) : prepareGameRequest(payload);
       const runGeneration = generation;
       stopWatchdog();
       let initializationTimeout;

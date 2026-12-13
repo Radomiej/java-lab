@@ -2,7 +2,7 @@ export const trackOrder = ["fundamentals", "objects", "inheritance", "algorithms
 
 export const tracks = {
   playground: {id:'playground',label:'Playground',shortLabel:'Własna gra',description:'Własna gra w Javie.',accent:'#e58a69',icon:'06'},
-  swing: {id:'swing',label:'Swing GUI',shortLabel:'Swing',description:'Okienka Swing jak na egzaminie INF.04.',accent:'#6b9fd8',icon:'07'},
+  swing: {id:'swing',label:'Swing GUI',shortLabel:'Swing',description:'Od ActionListener bez okna do formularzy INF.04.',accent:'#6b9fd8',icon:'07'},
   fundamentals: {
     id: "fundamentals",
     label: "Fundamenty",

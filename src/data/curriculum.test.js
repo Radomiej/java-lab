@@ -14,9 +14,9 @@ describe("Java Lab curriculum", () => {
   it("allocates an independent hundred-number block to each track", () => {
     expect(trackOrder).toHaveLength(7);
     expect(Object.keys(tracks)).toHaveLength(7);
-    expect(courseLessons).toHaveLength(57);
+    expect(courseLessons).toHaveLength(59);
     expect(allLessons.map((lesson) => lesson.order)).toEqual(
-      [101,102,103,104,201,202,203,204,301,302,303,304,...Array.from({length:20},(_,i)=>401+i),...Array.from({length:24},(_,i)=>501+i),601,701],
+      [101,102,103,104,201,202,203,204,301,302,303,304,...Array.from({length:20},(_,i)=>401+i),...Array.from({length:24},(_,i)=>501+i),601,701,702,703],
     );
     const algorithms = allLessons.filter(lesson => lesson.track === 'algorithms');
     expect(algorithms).toHaveLength(20);
@@ -36,11 +36,11 @@ describe("Java Lab curriculum", () => {
 
   it("gives every lesson one guided task and two independent tasks", () => {
     for (const lesson of courseLessons) {
-      if (lesson.track === 'swing') {
+      if (lesson.id === 'swing-inf04') {
         expect(lesson.tasks.map((task) => task.mode)).toEqual(["guided", "independent", "independent", "independent", "independent", "independent", "independent"]);
       } else {
         expect(lesson.tasks).toHaveLength(3);
-        const pilotModes = lesson.track === 'game-dev' || (lesson.track === 'algorithms' && lesson.order <= 412);
+        const pilotModes = lesson.track === 'swing' || lesson.track === 'game-dev' || (lesson.track === 'algorithms' && lesson.order <= 412);
         expect(lesson.tasks.map((task) => task.mode)).toEqual(pilotModes?["guided", "modified", "independent"]:["guided", "independent", "independent"]);
       }
       expect(lesson.tasks.slice(1).every((task) => !task.hints || task.hints.length === 0)).toBe(true);

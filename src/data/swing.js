@@ -6,7 +6,7 @@
 export const swingLesson = {
   id: 'swing-inf04',
   track: 'swing',
-  order: 701,
+  order: 703,
   title: 'Okienka Swing — wzorce INF.04',
   summary: 'Aplikacje desktopowe jak na egzaminie: JFrame, layouty, formularze i zdarzenia.',
   objective: 'Przećwiczysz budowę GUI w Swingu na przykładach w stylu zadań z egzaminu INF.04.',

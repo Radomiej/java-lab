@@ -8,5 +8,6 @@ export function createCourseRoutes(lessons,{topics=lesson=>[lesson.track]}={}){
 export function resolveCourseRoute(routes,hash){
  if(!hash?.startsWith('#/'))return null;
  let path;try{path=decodeURIComponent(hash).replace(/\/$/,'');}catch{return null;}
+ if(path.startsWith("#/swing/701-okienka-swing-")) path=path.replace("/701-", "/703-");
  return routes.find(route=>route.hash===path)||routes.find(route=>route.hash.startsWith(path+'/'))||null;
 }

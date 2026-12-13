@@ -1,0 +1,12 @@
+.practice-board {margin:14px 0;padding:16px;border:1px solid #bfd9de;border-radius:12px;background:white;color:#16364c;overflow-wrap:anywhere;line-height:1.55}
+.practice-board>strong {font-size:18px}
+.practice-actions {display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+.practice-actions button,.practice-actions input {font:inherit;padding:7px 10px;border:1px solid #83aab3;border-radius:8px;color:#114459;background:white;max-width:100%;box-sizing:border-box}
+.practice-actions button {cursor:pointer;font-weight:650}
+.practice-actions button:first-of-type {background:#056965;color:white;border-color:#056965}
+.practice-board :focus-visible {outline:3px solid #d97415;outline-offset:2px}
+.event-log {background:#112e43;color:#b8f5e1;border-radius:8px;padding:12px}
+.event-log code {display:block;white-space:pre-wrap}
+.event-log code:last-child {color:white;font-weight:700}
+.practice-board .step-trial-row {max-width:100%}
+.practice-board [role=alert] {color:#932812}

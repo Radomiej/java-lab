@@ -33,8 +33,8 @@ describe('concrete Java teaching illustrations', () => {
       }
     }
   });
-  it('renders every page of all 56 course lessons with concrete, valid illustrations', () => {
-    const lessons = allLessons.filter(l => l.id !== 'playground-game');
+  it('renders every page of 56 concept lessons with concrete, valid illustrations', () => {
+    const lessons = allLessons.filter(l => !['playground','swing'].includes(l.track));
     expect(lessons).toHaveLength(56);
     let count = 0;
     for (const lesson of lessons) for (const page of conceptPages(lesson)) {

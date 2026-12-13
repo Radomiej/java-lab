@@ -1,3 +1,5 @@
+import {AlgorithmBoard,EventBoard} from './PracticeBoard.jsx';
+import {algorithmInputs} from '../data/algorithmTrace.js';
 import { useEffect, useRef, useState } from 'react';
 import CodeExample from '../../shared/lab-game-v2/editor/CodeExample.jsx';
 import PageDiagram from '../../shared/lab-game-v2/editor/PageDiagram.jsx';
@@ -124,6 +126,8 @@ export default function LessonPilot({
       ))}
     </nav>
 
+    {algorithmInputs[activeTask.id] && <AlgorithmBoard key={activeTask.id} id={activeTask.id}/>}
+    {["swing-events","swing-buttons"].includes(lesson.id) && taskIndex === 0 && <EventBoard key={lesson.id} gui={lesson.id === "swing-buttons"}/>}
     <div className="pilot-learning">
       <details className="pilot-disclosure" key={lesson.id} open>
         <summary><strong>Teoria pod ręką</strong><span>{learning.title}</span></summary>
@@ -137,7 +141,7 @@ export default function LessonPilot({
           <button type="button" className="pilot-return" onClick={focusTask}>Wróć do edytora ↓</button>
         </div>
       </details>
-      <details className="pilot-disclosure" key={activeTask.id}>
+      <details className="pilot-disclosure" key={activeTask.id} open={lesson.id === "swing-events" || lesson.id === "swing-buttons"}>
         <summary><strong>Przewidź i sprawdź</strong><span>{learning.question}</span><small>Opcjonalnie</small></summary>
         <div className="pilot-disclosure-body">
           <p><GameDevTerms text={learning.prediction.context} /></p>

@@ -52,6 +52,12 @@ function rewriteSwingSource(source) {
 // java.awt/javax.swing oraz wygenerowany launcher z eksportami UI.
 // request.files — pliki ucznia; entry wykrywany po metodzie main.
 export function prepareSwingRequest(request) {
+  if (request.mode === 'events') {
+    const files = Object.fromEntries(Object.entries(request.files).map(([name, src]) =>
+      [name, name.endsWith('.java') ? src.replace(/\bjava\.awt\.event\./g, 'swingx.') : src]));
+    for (const name of ['ActionListener.java', 'ActionEvent.java', 'AWTEvent.java']) files[name] = swingRuntimeFiles[name];
+    return { ...request, mode: 'console', files };
+  }
   if (request.mode !== 'swing') return request;
   const files = { ...swingRuntimeFiles };
   const runtimeBases = new Set(Object.keys(swingRuntimeFiles).map((n) => n.replace(/\\/g, '/').split('/').at(-1)));

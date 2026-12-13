@@ -1,3 +1,5 @@
+import {swingBasics} from './swingBasics.js';
+import {swingLesson} from './swing.js';
 import { javaConceptPages } from './javaConceptPages.js';
 import { gameExplanationPages } from '../../shared/lab-game-v2/editor/lessonVisuals.js';
 import {gameIntroPages} from '../../shared/lab-game-v2/editor/gameIntroPages.js';
@@ -5,6 +7,8 @@ import {gameIntroPages} from '../../shared/lab-game-v2/editor/gameIntroPages.js'
 export const lessonQuizRevision=()=>4;
 
 export function lessonQuizPages(lesson,{revision=lessonQuizRevision(lesson)}={}) {
+  const swing = [...swingBasics,swingLesson].find(item => item.id === lesson.id);
+  if (swing) return swing.theory;
   if(revision>=1&&gameIntroPages[lesson.id])return gameIntroPages[lesson.id];
   return javaConceptPages[lesson.id] || gameExplanationPages[lesson.id.replace(/^g2d\./, '')] || [];
 }

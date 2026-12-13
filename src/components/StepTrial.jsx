@@ -2,11 +2,11 @@ import { useState } from 'react';
 import './StepTrial.css';
 
 const stroke = '#173c52';
-const teal = '#2a9d8f';
+const teal = "#08766c";
 const orange = '#e76f51';
 const gold = '#f4a261';
 
-function ArrayRow({ values, highlight = [], compare, swap, sortedFrom, sortedUntil }) {
+function ArrayRow({ values, highlight = [], compare, swap, range, sortedFrom, sortedUntil }) {
   const n = values.length;
   const cw = Math.min(52, Math.floor(560 / n) - 6);
   const ch = 42;
@@ -21,7 +21,7 @@ function ArrayRow({ values, highlight = [], compare, swap, sortedFrom, sortedUnt
   const pair = new Set(compare || []);
   const swapped = new Set(swap || []);
   const sorted = (i) => (sortedFrom != null && i >= sortedFrom) || (sortedUntil != null && i <= sortedUntil);
-  return <svg className="step-trial-row" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Tablica: ${values.join(', ')}`}>
+  return <svg className="step-trial-row" style={{ maxWidth: W + 12 }} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Tablica: ${values.join(', ')}`}>
     {swap && <path
       d={`M${x0 + swap[0] * (cw + gap) + cw / 2} ${top - 6} Q ${x0 + (swap[0] + swap[1]) * (cw + gap) / 2 + cw / 2} ${top - 22 - Math.abs(swap[1] - swap[0]) * 5} ${x0 + swap[1] * (cw + gap) + cw / 2} ${top - 6}`}
       fill="none" stroke={orange} strokeWidth="3" strokeLinecap="round" markerEnd="url(#step-trial-arrow)" markerStart="url(#step-trial-arrow)" />}
@@ -36,7 +36,7 @@ function ArrayRow({ values, highlight = [], compare, swap, sortedFrom, sortedUnt
       const comparing = pair.has(i);
       const swapping = swapped.has(i);
       const label = String(value);
-      return <g key={i}>
+      return <g key={i} opacity={range && (i < range[0] || i > range[1]) ? .32 : 1}>
         <rect x={x} y={top} width={cw} height={ch} rx="8"
           fill={on ? teal : sorted(i) ? gold : '#fff8ea'}
           fillOpacity={on ? 1 : sorted(i) ? .45 : 1}
@@ -61,7 +61,7 @@ export default function StepTrial({ trace }) {
   const last = steps.length - 1;
   return <div className="step-trial">
     <div className="step-trial-stage">
-      {values && <ArrayRow values={values} highlight={step.highlight} compare={step.compare} swap={step.swap}
+      {values && <ArrayRow range={step.range} values={values} highlight={step.highlight} compare={step.compare} swap={step.swap}
         sortedFrom={step.sortedFrom} sortedUntil={step.sortedUntil} />}
       {step.vars && <table className="step-trial-vars"><tbody>
         {Object.entries(step.vars).map(([name, value]) => <tr key={name}><th scope="row">{name}</th><td>{String(value)}</td></tr>)}

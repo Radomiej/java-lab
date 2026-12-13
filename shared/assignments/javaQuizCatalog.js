@@ -279,7 +279,10 @@ export const javaQuizLessons = [
     "id": "g2d.survivor",
     "title": "Projekt końcowy: Łąka przetrwania",
     "order": 524
-  }
+  },
+  {"id":"swing-events","title":"ActionListener bez okna","order":701},
+  {"id":"swing-buttons","title":"Od zdarzenia do przycisku","order":702},
+  {"id":"swing-inf04","title":"Okienka Swing — wzorce INF.04","order":703}
 ];
 export const javaQuizTemplates = javaQuizLessons.map(lesson=>({id:'java-quiz-'+lesson.id,appId:'java-lab',name:'Quiz · '+lesson.title,kind:'quiz'}));
 
