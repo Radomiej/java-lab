@@ -1,3 +1,4 @@
+import { useExamScore, resetExamScore } from './hooks/useExamScore.js';
 import {diagnosticsText} from './services/javaDiagnostics.js';
 import {createCourseRoutes} from './services/courseRoutes.js';
 import {useCourseRoute} from './hooks/useCourseRoute.js';
@@ -281,6 +282,7 @@ export default function App() {
     setRunner(emptyRunner);
   };
 
+  const examScore = useExamScore();
   const sidebar = (
     <Sidebar
       telemetry={telemetry}
@@ -290,10 +292,16 @@ export default function App() {
       selectedTrack={progress.selectedTrack}
       selectedLessonId={selectedLesson.id}
       completedTasks={progress.completedTasks}
-      completedCount={completedCount}
+      score={progress.earnedTasks.length + examScore}
+      onResetScore={() => {
+        executionVersion.current++;
+        setCheckReport(emptyReport);
+        progress.resetScore();
+        resetExamScore();
+      }}
       onTrackChange={changeTrack}
       onLessonChange={changeLesson}
-      onOpenSettings={() => { executionVersion.current++; teavmRunner.stopGame(); progress.hardReset(); }}
+      onOpenSettings={() => { executionVersion.current++; teavmRunner.stopGame(); progress.hardReset(); resetExamScore(); }}
       generatorLevel={activeTask.mode==='guided'?'easy':activeTask.mode==='challenge'?'challenge':'standard'}
     />
   );

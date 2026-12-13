@@ -5,10 +5,9 @@ function lessonIsComplete(lesson, completedTasks) {
   return lesson.tasks.length > 0 && lesson.tasks.every((task) => completedTasks.includes(task.id));
 }
 
-export default function Sidebar({ tracks, trackOrder, lessons, selectedTrack, selectedLessonId, completedTasks, completedCount, onTrackChange, onLessonChange, onOpenSettings, telemetry, generatorLevel = 'standard' }) {
+export default function Sidebar({ tracks, trackOrder, lessons, selectedTrack, selectedLessonId, completedTasks, score, onResetScore, onTrackChange, onLessonChange, onOpenSettings, telemetry, generatorLevel = 'standard' }) {
   const track = tracks[selectedTrack] || tracks[trackOrder[0]];
   const trackLessons = lessons.filter((lesson) => lesson.track === selectedTrack);
-  const totalTasks = lessons.reduce((sum, lesson) => sum + lesson.tasks.filter(task=>task.mode!=='playground').length, 0);
   const currentLesson=trackLessons.find(lesson=>lesson.id===selectedLessonId)||trackLessons[0];
   const choose=(event,callback,id)=>{const picker=event.currentTarget.closest('details');picker.open=false;picker.querySelector('summary')?.focus();callback(id);};
 
@@ -19,12 +18,12 @@ export default function Sidebar({ tracks, trackOrder, lessons, selectedTrack, se
         <div className="sidebar-brand-copy"><strong>Java Lab</strong></div>
         <button className="sidebar-settings-button" type="button" onClick={() => {
           if (window.confirm('Usunąć zaliczenia i zapisane pliki zadań? Codzienny reset zachowuje pliki.')) onOpenSettings();
-        }} aria-label="Wyczyść postęp">↺</button>
+        }} aria-label="Usuń także pliki zadań" title="Usuń także pliki zadań">↺</button>
       </div>
 
       <StudentIdentity telemetry={telemetry}/>
 
-      <DailyProgress completed={completedCount} total={totalTasks} />
+      <DailyProgress completed={score} onReset={onResetScore} />
 
       <div className="sidebar-navigation-scroll">
       <details className="sidebar-track-picker">
@@ -55,11 +54,16 @@ export default function Sidebar({ tracks, trackOrder, lessons, selectedTrack, se
         ))}
       </div>
       </details>
-      </div>
 
       {trackOrder.includes('playground') && selectedTrack !== 'playground' && <button className="track-button" type="button" onClick={()=>onTrackChange('playground')} title="Otwórz własny projekt gry"><span className="track-icon" aria-hidden="true">06</span><span>Playground · Własna gra</span></button>}
+      <a className="lab-exam-link" href="#egzamin">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+          <rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 2h6v5H9zM8 13l3 3 5-6"/>
+        </svg>Egzamin próbny
+      </a>
       <a className="sidebar-generator" href={`#zadania?poziom=${generatorLevel}`}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h4m3 1v6m-3-3h6"/></svg>Generator zadań</a>
 
+      </div>
       <div className="sidebar-footer"><span>{lessons.length} lekcji</span><span className="offline-badge"><span className="status-dot" /> lokalnie</span><small className="sidebar-version" title={`Wersja laba: ${clientVersion}`}>v{clientVersion}</small></div>
     </nav>
   );

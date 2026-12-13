@@ -12,6 +12,7 @@ function initialState(lessons) {
     selectedLessonId: firstLesson?.id || "",
     day: studyDay(),
     filesByTask: {},
+    earnedTasks: [],
     completedTasks: [],
   };
 }
@@ -24,12 +25,15 @@ function sanitizeState(value, lessons) {
     || lessons.find((candidate) => candidate.id === fallback.selectedLessonId)
     || lessons[0];
   const validTrack = lesson.id === migratedId && lessons.some((candidate) => candidate.track === value.selectedTrack);
+  const earned = value.earnedTasks ?? value.completedTasks;
   const availableTaskIds = new Set(lessons.flatMap((candidate) => candidate.tasks.map((task) => task.id)));
   return {
     selectedTrack: validTrack ? value.selectedTrack : lesson.track || fallback.selectedTrack,
     selectedLessonId: lesson.id,
     filesByTask: value.filesByTask && typeof value.filesByTask === "object" ? value.filesByTask : {},
     day: fallback.day,
+    earnedTasks: (!value.day || value.day === fallback.day) && Array.isArray(earned)
+      ? [...new Set(earned.filter(id => availableTaskIds.has(id)))] : [],
     completedTasks: (!value.day || value.day === fallback.day) && Array.isArray(value.completedTasks)
       ? value.completedTasks.filter((taskId) => availableTaskIds.has(taskId))
       : [],
@@ -40,7 +44,7 @@ export function useCourseProgress(lessons) {
   const [savedState, setSavedState, storageWarning] = useLocalStorage(STORAGE_KEY, initialState(lessons));
   const day = useStudyDay();
   useEffect(() => {
-    if (savedState?.day !== day && savedState?.completedTasks?.length) {
+    if (savedState?.day !== day && (savedState?.completedTasks?.length || savedState?.earnedTasks?.length)) {
       setSavedState(current => sanitizeState(current, lessons));
     }
   }, [day, lessons, savedState, setSavedState]);
@@ -107,6 +111,7 @@ export function useCourseProgress(lessons) {
   const markTaskComplete = useCallback((taskId, passed = true) => {
     updateState((current) => ({
       ...current,
+      earnedTasks: passed ? [...new Set([...current.earnedTasks, taskId])] : current.earnedTasks,
       completedTasks: passed
         ? Array.from(new Set([...current.completedTasks, taskId]))
         : current.completedTasks.filter((id) => id !== taskId),
@@ -125,6 +130,7 @@ export function useCourseProgress(lessons) {
     resetTask,
     deleteFile,
     markTaskComplete,
+    resetScore: () => updateState(current => ({ ...current, completedTasks: [], earnedTasks: [] })),
     hardReset,
     storageWarning,
   };

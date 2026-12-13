@@ -123,3 +123,20 @@ it('resets daily completions at local midnight without deleting work', () => {
     next.unmount();
   } finally { vi.useRealTimers(); }
 });
+
+it('retains earned ELO after edits, then resets it without clearing code', () => {
+  localStorage.clear();
+  const view = renderHook(() => useCourseProgress(allLessons));
+  const task = allLessons[0].tasks[0].id;
+  act(() => {
+    view.result.current.markTaskComplete(task);
+    view.result.current.markTaskComplete(task);
+    view.result.current.updateFiles(task, { 'Main.java': 'draft' });
+    view.result.current.markTaskComplete(task, false);
+  });
+  expect(view.result.current.earnedTasks).toEqual([task]);
+  act(() => view.result.current.resetScore());
+  expect(view.result.current.earnedTasks).toEqual([]);
+  expect(view.result.current.filesByTask[task]['Main.java']).toBe('draft');
+  view.unmount();
+});
