@@ -59,6 +59,7 @@ export default function App() {
   const [learningStage,setLearningStage]=useState('learn');
   const [activeFile, setActiveFile] = useState(() => taskEntryFile(selectedLesson.tasks[0]));
   const [checkReport, setCheckReport] = useState(emptyReport);
+  useEffect(() => { setCheckReport(emptyReport); }, [progress.day]);
   const [runner, setRunner] = useState(emptyRunner);
   const teavmRunner = useMemo(() => createTeaVMRunner(), []);
   const taskFocusTracker = useMemo(() => createTaskFocusTracker({ track: trackUmamiEvent }), []);

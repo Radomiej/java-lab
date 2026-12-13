@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+import { studyDay, useStudyDay } from './useStudyDay.js';
 import { useCallback, useMemo } from "react";
 import { useLocalStorage } from "./useLocalStorage.js";
 
@@ -8,6 +10,7 @@ function initialState(lessons) {
   return {
     selectedTrack: firstLesson?.track || "fundamentals",
     selectedLessonId: firstLesson?.id || "",
+    day: studyDay(),
     filesByTask: {},
     completedTasks: [],
   };
@@ -26,7 +29,8 @@ function sanitizeState(value, lessons) {
     selectedTrack: validTrack ? value.selectedTrack : lesson.track || fallback.selectedTrack,
     selectedLessonId: lesson.id,
     filesByTask: value.filesByTask && typeof value.filesByTask === "object" ? value.filesByTask : {},
-    completedTasks: Array.isArray(value.completedTasks)
+    day: fallback.day,
+    completedTasks: (!value.day || value.day === fallback.day) && Array.isArray(value.completedTasks)
       ? value.completedTasks.filter((taskId) => availableTaskIds.has(taskId))
       : [],
   };
@@ -34,7 +38,13 @@ function sanitizeState(value, lessons) {
 
 export function useCourseProgress(lessons) {
   const [savedState, setSavedState, storageWarning] = useLocalStorage(STORAGE_KEY, initialState(lessons));
-  const state = useMemo(() => sanitizeState(savedState, lessons), [lessons, savedState]);
+  const day = useStudyDay();
+  useEffect(() => {
+    if (savedState?.day !== day && savedState?.completedTasks?.length) {
+      setSavedState(current => sanitizeState(current, lessons));
+    }
+  }, [day, lessons, savedState, setSavedState]);
+  const state = useMemo(() => sanitizeState(savedState, lessons), [lessons, savedState, day]);
 
   const updateState = useCallback((updater) => {
     setSavedState((stored, local) => {

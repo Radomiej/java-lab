@@ -1,5 +1,5 @@
 import { act, renderHook } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { vi, beforeEach, describe, expect, it } from "vitest";
 import { allLessons } from "../data/curriculum.js";
 import { useCourseProgress } from "./useCourseProgress.js";
 
@@ -101,4 +101,25 @@ it('serializes overlapping tab edits, keeps independent routes and respects rese
     expect(persisted.filesByTask[first]).toBeUndefined();
     expect(persisted.completedTasks).toContain(second);
   } finally { delete navigator.locks; localStorage.clear(); }
+});
+
+it('resets daily completions at local midnight without deleting work', () => {
+  vi.useFakeTimers();
+  try {
+    localStorage.clear();
+    vi.setSystemTime(new Date(2026, 11, 31, 23, 59, 59));
+    const { result, unmount } = renderHook(() => useCourseProgress(allLessons));
+    const task = allLessons[0].tasks[0].id;
+    const file = 'Main.java';
+    act(() => result.current.updateFiles(task, { [file]: 'draft' }));
+    act(() => result.current.markTaskComplete(task));
+    expect(result.current.completedTasks).toContain(task);
+    act(() => vi.advanceTimersByTime(1100));
+    expect(result.current.completedTasks).toEqual([]);
+    expect(result.current.filesByTask[task][file]).toBe('draft');
+    unmount();
+    const next = renderHook(() => useCourseProgress(allLessons));
+    expect(next.result.current.completedTasks).toEqual([]);
+    next.unmount();
+  } finally { vi.useRealTimers(); }
 });

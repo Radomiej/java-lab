@@ -1,3 +1,4 @@
+import DailyProgress from './DailyProgress.jsx';
 import StudentIdentity from './StudentIdentity.jsx';
 const clientVersion=typeof __LAB_CLIENT_VERSION__==='string'?__LAB_CLIENT_VERSION__:'dev';
 function lessonIsComplete(lesson, completedTasks) {
@@ -15,20 +16,17 @@ export default function Sidebar({ tracks, trackOrder, lessons, selectedTrack, se
     <nav className="sidebar" aria-label="Nawigacja kursu">
       <div className="sidebar-brand">
         <img className="brand-mark" aria-hidden="true" alt="" src="/favicon.svg" />
-        <div className="sidebar-brand-copy"><strong>Java Lab</strong><span title={telemetry?.machineId}>ID: {telemetry?.machineId?.slice(-6)||'—'}</span><span>{telemetry?.studentName||'Bez nazwy'}</span></div>
-        <button className="sidebar-settings-button" type="button" onClick={onOpenSettings} aria-label="Wyczyść postęp">↺</button>
+        <div className="sidebar-brand-copy"><strong>Java Lab</strong></div>
+        <button className="sidebar-settings-button" type="button" onClick={() => {
+          if (window.confirm('Usunąć zaliczenia i zapisane pliki zadań? Codzienny reset zachowuje pliki.')) onOpenSettings();
+        }} aria-label="Wyczyść postęp">↺</button>
       </div>
 
       <StudentIdentity telemetry={telemetry}/>
 
-      <div className="sidebar-progress" aria-label="Postęp kursu">
-        <div className="progress-heading"><span>Twój postęp</span><strong>{completedCount}</strong></div>
-        <div className="progress-track"><span style={{ width: `${(100 * completedCount) / Math.max(1, totalTasks)}%` }} /></div>
-        <span className="progress-caption">z {totalTasks} zadań zaliczonych</span>
-      </div>
+      <DailyProgress completed={completedCount} total={totalTasks} />
 
       <div className="sidebar-navigation-scroll">
-      {trackOrder.includes('playground') && selectedTrack !== 'playground' && <button className="track-button" type="button" onClick={()=>onTrackChange('playground')} title="Otwórz własny projekt gry"><span className="track-icon" aria-hidden="true">06</span><span>Playground · Własna gra</span></button>}
       <details className="sidebar-track-picker">
       <summary className="sidebar-track-trigger" aria-label="Wybierz ścieżkę"><span className="track-icon" aria-hidden="true" style={{'--track-accent':track.accent}}>{track.icon}</span><span className="sidebar-track-current"><small>Ścieżka nauki</small><strong>{track.label}</strong></span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
       <div className="track-list" role="tablist" aria-label="Ścieżki nauki">
@@ -59,6 +57,7 @@ export default function Sidebar({ tracks, trackOrder, lessons, selectedTrack, se
       </details>
       </div>
 
+      {trackOrder.includes('playground') && selectedTrack !== 'playground' && <button className="track-button" type="button" onClick={()=>onTrackChange('playground')} title="Otwórz własny projekt gry"><span className="track-icon" aria-hidden="true">06</span><span>Playground · Własna gra</span></button>}
       <a className="sidebar-generator" href={`#zadania?poziom=${generatorLevel}`}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h4m3 1v6m-3-3h6"/></svg>Generator zadań</a>
 
       <div className="sidebar-footer"><span>{lessons.length} lekcji</span><span className="offline-badge"><span className="status-dot" /> lokalnie</span><small className="sidebar-version" title={`Wersja laba: ${clientVersion}`}>v{clientVersion}</small></div>
