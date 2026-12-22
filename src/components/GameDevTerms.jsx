@@ -4,6 +4,9 @@ const documented = new Map(engineGuide.map(({ name, description }) => [
   name, { entry: name, summary: description.split('. ', 1)[0].replace(/\.?$/, '.') },
 ]));
 for (const [term, entry, summary] of [
+  ['getDirection', 'CharacterController2D', 'Pamięta ostatni niezerowy kierunek ruchu.'],
+  ['randomOutside', 'Camera2D', 'Losuje punkt w świecie za krawędzią widoku.'],
+  ['ifNear', 'Brain2D', 'Sprawdza odległość do najbliższego celu na podanej warstwie.'],
   ['move', 'CharacterController2D', 'Ustawia kierunek i prędkość ruchu obiektu.'],
   ['isKeyDown', 'InputManager', 'Sprawdza, czy klawisz jest przytrzymany.'],
   ['isKeyPressed', 'InputManager', 'Wykrywa początek naciśnięcia klawisza.'],

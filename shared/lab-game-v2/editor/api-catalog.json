@@ -1552,6 +1552,7 @@
   "Camera2D": {
     "constructible": true,
     "parent": "Component",
+    "enum": false,
     "members": [
       {
         "name": "follow",
@@ -1565,6 +1566,14 @@
         "name": "stopFollowing",
         "signature": "public void stopFollowing()",
         "parameters": [],
+        "kind": "method"
+      },
+      {
+        "name": "onLateUpdate",
+        "signature": "public void onLateUpdate(double delta)",
+        "parameters": [
+          "double delta"
+        ],
         "kind": "method"
       },
       {
@@ -1586,6 +1595,14 @@
         "signature": "public Vector2 screenToWorld(Vector2 p)",
         "parameters": [
           "Vector2 p"
+        ],
+        "kind": "method"
+      },
+      {
+        "name": "randomOutside",
+        "signature": "public Vector2 randomOutside(double margin)",
+        "parameters": [
+          "double margin"
         ],
         "kind": "method"
       },
@@ -1615,6 +1632,11 @@
       {
         "name": "offsetY",
         "signature": "double offsetX, offsetY",
+        "kind": "field"
+      },
+      {
+        "name": "followX",
+        "signature": "boolean followX",
         "kind": "field"
       }
     ]
@@ -4268,6 +4290,83 @@
         ],
         "kind": "method",
         "static": false
+      }
+    ]
+  },
+  "Brain2D": {
+    "constructible": true,
+    "parent": "Steering2D",
+    "enum": false,
+    "members": [
+      {
+        "name": "getAction",
+        "signature": "public BrainAction getAction()",
+        "parameters": [],
+        "kind": "method"
+      },
+      {
+        "name": "ifNear",
+        "signature": "public Brain2D ifNear(int layers, double radius)",
+        "parameters": [
+          "int layers",
+          "double radius"
+        ],
+        "kind": "method"
+      },
+      {
+        "name": "then",
+        "signature": "public Brain2D then(BrainAction next)",
+        "parameters": [
+          "BrainAction next"
+        ],
+        "kind": "method"
+      },
+      {
+        "name": "otherwise",
+        "signature": "public Brain2D otherwise(int layers, BrainAction next)",
+        "parameters": [
+          "int layers",
+          "BrainAction next"
+        ],
+        "kind": "method"
+      },
+      {
+        "name": "onUpdate",
+        "signature": "public void onUpdate(double delta)",
+        "parameters": [
+          "double delta"
+        ],
+        "kind": "method"
+      },
+      {
+        "name": "Brain2D",
+        "signature": "public Brain2D()",
+        "parameters": [],
+        "kind": "constructor"
+      }
+    ]
+  },
+  "BrainAction": {
+    "constructible": false,
+    "enum": true,
+    "members": [
+      {
+        "name": "ESCAPE",
+        "signature": "BrainAction ESCAPE",
+        "kind": "field",
+        "static": true
+      },
+      {
+        "name": "STOP",
+        "signature": "BrainAction STOP",
+        "kind": "field",
+        "static": true
+      },
+      {
+        "name": "CHASE",
+        "signature": "BrainAction CHASE",
+        "kind": "field",
+        "static": true
       }
     ]
   }

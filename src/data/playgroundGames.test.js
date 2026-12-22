@@ -176,3 +176,88 @@ public class Smoke {
  }finally{g.dispose();}}
 }`},'Smoke')).toContain('SURVIVOR STATE OK');
 },120000);
+
+it('shooter: camera edges, priority, facing, filtering, damage and restart', () => {
+  expect(runJava({...bundle(games['shooter.json']), 'ArenaTest.java': `import engine.*;
+public class ArenaTest {
+  static void check(boolean ok, String message) { if (!ok) throw new AssertionError(message); }
+  public static void main(String[] args) {
+    GameCanvas.setSize(640,360);
+    GameMain game = new GameMain();
+    game.start();
+    try {
+      GameObject player = game.player;
+      player.setPosition(-825,730);
+      game.camera.offsetX=37;
+      for (int w : new int[]{640,390,1100}) {
+        GameCanvas.setSize(w,410);
+        int sides=0;
+        for(int i=0;i<80;i++){
+          Vector2 point=game.camera.worldToScreen(game.camera.randomOutside(40));
+          if(point.x<=-39.999)sides|=1;
+          else if(point.x>=w+39.999)sides|=2;
+          else if(point.y<=-39.999)sides|=4;
+          else if(point.y>=449.999)sides|=8;
+          else throw new AssertionError("spawn inside viewport");
+        }
+        check(sides==15,"all four edges");
+      }
+      GameCanvas.setSize(640,360);
+      game.camera.offsetX=0;
+      player.setPosition(320,180);
+      game.step(0);
+      GameObject enemy = game.find("Enemy");
+      Vector2 point=game.camera.worldToScreen(new Vector2(enemy.transform.x,enemy.transform.y));
+      check(point.x<0||point.x>640||point.y<0||point.y>360,"first spawn outside");
+      player.getComponent(Spawner.class).enabled=false;
+      Brain2D brain=enemy.getComponent(Brain2D.class);
+      CharacterController2D body=enemy.getComponent(CharacterController2D.class);
+      enemy.setPosition(374,252); game.step(0);
+      check(brain.getAction()==BrainAction.ESCAPE && body.velocity.x>0 && body.velocity.y>0,"90 px diagonal");
+      enemy.setPosition(375,252); game.step(0);
+      check(brain.getAction()==BrainAction.STOP && body.velocity.length()==0,"over 90");
+      enemy.setPosition(470,180); game.step(0);
+      check(brain.getAction()==BrainAction.STOP,"150 px");
+      enemy.setPosition(471,180); game.step(0);
+      check(brain.getAction()==BrainAction.CHASE && body.velocity.x<0,"over 150");
+      GameObject closer=game.createObject("Decoy").setPosition(510,180);
+      Collider2D c=closer.addComponent(new CircleCollider2D(8)); c.layer=Layers.PLAYER;
+      game.step(0); check(brain.target==closer && body.velocity.x<0,"nearest");
+      c.enabled=false;game.step(0);check(brain.target==player,"disabled");
+      c.enabled=true;closer.setActive(false);player.setActive(false);game.step(0);
+      check(brain.target==null && body.velocity.length()==0,"no target");
+      closer.destroy();player.setActive(true);
+      game.input.setKey(Keys.W,true); game.step(.1); game.input.setKey(Keys.W,false);
+      game.input.setKey(Keys.SPACE,true);game.step(.01);
+      Projectile2D shot=game.find("Bullet").getComponent(Projectile2D.class);
+      check(shot.owner==player && shot.direction.y==-1 && shot.hitLayers==Layers.ENEMY,"fire after stopping");
+      game.input.setKey(Keys.SPACE,false);
+      enemy.setPosition(320,45);
+      for(int i=0;i<5;i++)game.step(.1);
+      check(enemy.getComponent(Health.class).hp==1 && game.find("Bullet")==null,"one hit");
+      check(game.find("Damage")!=null,"damage popup");
+      enemy.getComponent(EnemyGun.class).cooldown=0;
+      game.step(.01);
+      shot=game.find("Bullet").getComponent(Projectile2D.class);
+      check(shot.owner==enemy && shot.direction.y==1 && shot.hitLayers==Layers.PLAYER,"enemy aim");
+      GameObject ally=game.createObject("Ally").setPosition(320,95);
+      ally.addComponent(new CircleCollider2D(10)).layer=Layers.ENEMY;
+      ally.addComponent(new Health(2));
+      for(int i=0;i<10;i++)game.step(.1);
+      check(ally.getComponent(Health.class).hp==2 && player.getComponent(Health.class).hp==7,"no friendly fire");
+      ally.destroy();
+      Bullet.fire(player,new Vector2(0,-1),Layers.ENEMY);
+      for(int i=0;i<5;i++)game.step(.1);
+      check(game.score==1 && enemy.destroyed,"kill");
+      player.getComponent(Health.class).hp=1;
+      GameObject shooter=game.createObject("Shooter").setPosition(320,100);
+      Bullet.fire(shooter,new Vector2(0,1),Layers.PLAYER);
+      for(int i=0;i<7;i++)game.step(.1);
+      check(player.destroyed,"death");
+      game.input.setKey(Keys.R,true);game.step(.01);game.step(.01);
+      check(game.player!=player && game.score==0 && game.findAll("Camera").size()==1,"restart");
+      System.out.println("ARENA OK");
+    } finally { game.dispose(); }
+  }
+}`}, 'ArenaTest')).toContain('ARENA OK');
+},120000);

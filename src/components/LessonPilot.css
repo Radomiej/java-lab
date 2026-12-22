@@ -95,6 +95,8 @@
 .pilot-theory-grid .page-diagram { margin: 0; }
 .pilot-theory-grid .page-diagram svg { max-height: 230px; }
 
+.pilot-links { display:flex; flex-wrap:wrap; gap:4px 12px; }
+.pilot-links .pilot-return:not(:last-child) { margin-left:0; }
 .pilot-return {
   display: block;
   margin: 8px 0 0 auto;

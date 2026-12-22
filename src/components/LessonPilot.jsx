@@ -7,6 +7,7 @@ import CodeExample from '../../shared/lab-game-v2/editor/CodeExample.jsx';
 import PageDiagram from '../../shared/lab-game-v2/editor/PageDiagram.jsx';
 import CopyLessonLink from './CopyLessonLink.jsx';
 import GameDevTerms from './GameDevTerms.jsx';
+import {arenaGuide} from '../data/gameGenreGuides.js';
 import CameraBoard from './CameraBoard.jsx';
 import CanvasDrawBoard from './CanvasDrawBoard.jsx';
 import ChaseVectorBoard from './ChaseVectorBoard.jsx';
@@ -103,6 +104,7 @@ export default function LessonPilot({
     window.scrollTo(0, 0);
   }, [lesson.id]);
   const taskIndex = lesson.tasks.findIndex(task => task.id === activeTask.id);
+  const arenaStep = arenaGuide.steps.findIndex(step=>step.chapters.includes(lesson.id));
   const nextTask = lesson.tasks[taskIndex + 1];
   const focusTask = () => {
     heading.current?.focus();
@@ -142,7 +144,13 @@ export default function LessonPilot({
             <TheoryVisual key={activeTask.id} learning={learning} />
             <div><h3>Zapis w Javie</h3><CodeExample key={activeTask.id} code={learning.code} /></div>
           </div>
-          <button type="button" className="pilot-return" onClick={focusTask}>Wróć do edytora ↓</button>
+          <div className="pilot-links">
+            {arenaStep>=0 && <button type="button" className="pilot-return" aria-haspopup="dialog"
+              onClick={event=>window.dispatchEvent(new CustomEvent('java-lab-open-engine-guide', {
+                detail:{section:'genres',arenaStep,trigger:event.currentTarget},
+              }))}>Arena strzelców · {arenaGuide.steps[arenaStep].title} ↗</button>}
+            <button type="button" className="pilot-return" onClick={focusTask}>Wróć do edytora ↓</button>
+          </div>
         </div>
       </details>
       <details className="pilot-disclosure" key={activeTask.id} open={lesson.id === "fundamentals-05" || lesson.id === "swing-events" || lesson.id === "swing-buttons"}>

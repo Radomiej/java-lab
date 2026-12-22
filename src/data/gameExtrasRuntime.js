@@ -118,6 +118,95 @@ public abstract class Steering2D extends Component {
     }
 }
 `,
+  'BrainAction.java': `package engine;
+public enum BrainAction { ESCAPE, STOP, CHASE }
+`,
+  'Brain2D.java': `package engine;
+/** Jedno sterowanie. Pierwsza pasująca reguła wybiera cel i ruch. */
+public class Brain2D extends Steering2D {
+    private static class Rule {
+        int layers;
+        double radius;
+        BrainAction action;
+        Rule(int layers, double radius) {
+            if (layers <= 0) throw new IllegalArgumentException("Brain2D wymaga warstwy celu, np. Layers.PLAYER.");
+            this.layers = layers;
+            this.radius = radius;
+        }
+    }
+    private final java.util.ArrayList<Rule> rules = new java.util.ArrayList<>();
+    private Rule pending;
+    private Rule fallback;
+    private BrainAction action = BrainAction.STOP;
+
+    public Brain2D() { super(null); }
+    public BrainAction getAction() { return action; }
+    private void checkComplete() {
+        if (pending != null) throw new IllegalStateException("Po ifNear dodaj .then(BrainAction.ESCAPE), STOP lub CHASE.");
+    }
+    public Brain2D ifNear(int layers, double radius) {
+        checkComplete();
+        if (fallback != null) throw new IllegalStateException("Umieść otherwise na końcu reguł Brain2D.");
+        if (!Double.isFinite(radius) || radius < 0) throw new IllegalArgumentException("Podaj odległość w pikselach od 0 wzwyż.");
+        pending = new Rule(layers, radius);
+        return this;
+    }
+    public Brain2D then(BrainAction next) {
+        if (pending == null) throw new IllegalStateException("Przed then dodaj ifNear(warstwa, odległość).");
+        if (next == null) throw new IllegalArgumentException("Wybierz akcję BrainAction.");
+        pending.action = next;
+        rules.add(pending);
+        pending = null;
+        return this;
+    }
+    public Brain2D otherwise(int layers, BrainAction next) {
+        checkComplete();
+        if (fallback != null) throw new IllegalStateException("Brain2D ma już regułę otherwise.");
+        if (next == null) throw new IllegalArgumentException("Wybierz akcję BrainAction.");
+        fallback = new Rule(layers, Double.POSITIVE_INFINITY);
+        fallback.action = next;
+        return this;
+    }
+    private GameObject nearest(int layers) {
+        GameObject best = null;
+        double distance = Double.POSITIVE_INFINITY;
+        for (GameObject other : getGame().getObjectsInLayer(layers)) {
+            if (other == gameObject || !other.active || !other.getComponent(Collider2D.class).enabled) continue;
+            double dx = other.transform.x - transform.x, dy = other.transform.y - transform.y;
+            double squared = dx * dx + dy * dy;
+            if (squared < distance) { best = other; distance = squared; }
+        }
+        return best;
+    }
+    @Override public void onUpdate(double delta) {
+        checkComplete();
+        action = BrainAction.STOP;
+        target = null;
+        int lastLayers = 0;
+        GameObject candidate = null;
+        for (int i = 0; i < rules.size() + (fallback == null ? 0 : 1); i++) {
+            Rule rule = i < rules.size() ? rules.get(i) : fallback;
+            if (rule.layers != lastLayers) {
+                lastLayers = rule.layers;
+                candidate = nearest(lastLayers);
+            }
+            if (candidate == null) continue;
+            double dx = candidate.transform.x - transform.x, dy = candidate.transform.y - transform.y;
+            if (dx * dx + dy * dy <= rule.radius * rule.radius) {
+                target = candidate;
+                action = rule.action;
+                break;
+            }
+        }
+        super.onUpdate(delta);
+    }
+    @Override protected Vector2 direction(double x, double y, double distance) {
+        if (action == BrainAction.CHASE) return new Vector2(x, y);
+        if (action == BrainAction.ESCAPE) return distance == 0 ? new Vector2(1, 0) : new Vector2(-x, -y);
+        return new Vector2();
+    }
+}
+`,
   'FollowTarget2D.java': `package engine;
 public class FollowTarget2D extends Steering2D {
     public double stopDistance = 32;
@@ -283,6 +372,15 @@ public class Camera2D extends Component {
     }
     public Vector2 worldToScreen(Vector2 p){Vector2 v=getView();return new Vector2(p.x-v.x,p.y-v.y);}
     public Vector2 screenToWorld(Vector2 p){Vector2 v=getView();return new Vector2(p.x+v.x,p.y+v.y);}
+    /** Punkt świata za losowym bokiem ekranu. Zostaw zapas na połowę rozmiaru grafiki. */
+    public Vector2 randomOutside(double margin) {
+        if (!Double.isFinite(margin) || margin <= 0)
+            throw new IllegalArgumentException("Camera2D.randomOutside wymaga dodatniego marginesu w pikselach.");
+        Random random = getGame().random;
+        int side = random.nextInt(0, 4);
+        if (side < 2) return screenToWorld(new Vector2(side == 0 ? -margin : Screen.width + margin, random.range(0, Screen.height)));
+        return screenToWorld(new Vector2(random.range(0, Screen.width), side == 2 ? -margin : Screen.height + margin));
+    }
     public void shake(double strength,double seconds) {
         if(!Double.isFinite(strength)||strength<0||!Double.isFinite(seconds)||seconds<0)throw new IllegalArgumentException("Niepoprawny shake kamery");
         this.strength=strength;remaining=seconds;time=0;

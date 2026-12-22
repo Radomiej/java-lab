@@ -7,21 +7,24 @@ import {UIExamples} from '../../shared/lab-game-v2/editor/UIExamples.jsx';
 import {useEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {engineGuide} from '../data/engineGuide.js';
-import {gameGenreGuides} from '../data/gameGenreGuides.js';
+import {arenaGuide, gameGenreGuides} from '../data/gameGenreGuides.js';
 import {Code} from '../../shared/lab-game-v2/editor/CodeExample.jsx';
 import './EngineGuide.css';
+import ShooterGuide from './ShooterGuide.jsx';
 
 export default function EngineGuide() {
   const [open,setOpen]=useState(false);
   const [section,setSection]=useState('concept');
   const [query,setQuery]=useState('');
+  const [arenaStep,setArenaStep]=useState(0);
   const dialogRef=useRef(null), triggerRef=useRef(null);
   const returnFocus = useRef(null);
   useEffect(() => {
     const openEntry = ({ detail }) => {
       returnFocus.current = detail.trigger;
-      setSection('components');
-      setQuery(detail.entry);
+      setSection(detail.section==='genres'?'genres':'components');
+      if (Number.isInteger(detail.arenaStep) && arenaGuide.steps[detail.arenaStep]) setArenaStep(detail.arenaStep);
+      setQuery(detail.entry ?? '');
       setOpen(true);
     };
     window.addEventListener('java-lab-open-engine-guide', openEntry);
@@ -53,7 +56,7 @@ export default function EngineGuide() {
       <div className="engine-guide-inner">
         <header className="engine-guide-heading"><div><p className="eyebrow">Game Dev · Java Lab</p><h2 id="engine-guide-title">Dokumentacja silnika</h2></div><button type="button" className="button button--ghost" aria-label="Zamknij dokumentację" onClick={()=>setOpen(false)}>Zamknij ×</button></header>
         <GuideNavigation section={section} onChange={setSection} language="java"/>
-        <div className="engine-guide-content">
+        <div key={section} className="engine-guide-content">
           {section==='concept'&&<>
             <h3>Obiekt + komponenty = zachowanie</h3>
             <p><code>GameMain extends Game</code> tworzy scenę. <code>GameObject</code> to pojemnik na obiekt gry. Jego <code>Transform</code> określa pozycję X i Y w świecie gry, obrót i skalę. Komponenty nadają obiektowi rolę, na przykład gracza albo ściany.</p>
@@ -76,10 +79,10 @@ export default function EngineGuide() {
             <p>Przeglądarka wykonuje kompilację i grę. Uczeń nie potrzebuje lokalnego JDK. Canvas pokazuje wynik; nie przechowuje zdrowia, punktów ani reguł gry.</p>
             <h3>Cykl życia</h3>
             <dl className="engine-guide-hooks"><dt>onCreate()</dt><dd>Raz przy utworzeniu sceny lub komponentu: przygotuj obiekty i stan.</dd><dt>onUpdate(delta)</dt><dd>W każdej klatce: odczytaj klawisze, ustaw kierunek ruchu, aktualizuj reguły.</dd><dt>onCollision / onTrigger</dt><dd>Reakcja na kontakt. Zbieranie zabezpiecz przed wielokrotnym naliczaniem, np. destroy().</dd><dt>onDrawBackground / onDrawUI</dt><dd>Tło przed światem; HUD po fizyce i sprite’ach.</dd><dt>onDestroy()</dt><dd>Sprzątanie przy usunięciu komponentu lub zamknięciu sceny.</dd></dl>
-            <pre><code>{'Klatka Game.step(delta):\nnowe komponenty → tło → wyzerowanie prędkości\n→ onUpdate sceny i komponentów → fizyka i kontakty\n→ sprite’y → HUD → sprzątanie → koniec wejścia'}</code></pre>
+            <pre><code>{'Klatka Game.step(delta)\nnowe komponenty → wyzerowanie prędkości → obsługa UI\n→ onUpdate sceny i komponentów → fizyka i kontakty\n→ onLateUpdate → kamera → tło → sprite’y → HUD\n→ sprzątanie → koniec wejścia'}</code></pre>
             <h3>Sprawdzanie zadań</h3><p>RUN kompiluje kod, wykonuje asercje na obiektach Java i uruchamia scenę. Testy badają zachowanie, np. zmianę HP albo pojedynczą nagrodę; wygląd canvasu pozostaje miejscem eksperymentowania.</p>
             <h3>Debugowanie colliderów</h3><p>Przycisk „Collidery” w podglądzie gry pokazuje żółte kontury ciał i niebieskie przerywane kontury triggerów. Możesz też ustawić <code>debug = true</code> w GameMain.onCreate albo <code>getGame().debug = true</code> w komponencie podczas gry. Wyświetlana geometria pochodzi z fizyki, jest niezależna od obrotu, odbicia i skali grafiki.</p>
-            <h3>Granice modelu</h3><p>Collider jest kołem albo prostokątem bez obrotu. Skala i odbicia sprite’a nie zmieniają collidera. AI omija lokalne przeszkody, ale nie szuka drogi w labiryncie. Kamera przesuwa sprite’y; HUD i kafelkowe tło pozostają nieruchome.</p>
+            <h3>Granice modelu</h3><p>Collider jest kołem albo prostokątem bez obrotu. Skala i odbicia sprite’a nie zmieniają collidera. ObstacleAvoidance2D omija pobliskie przeszkody. Kamera przesuwa widok świata razem z kafelkami. HUD rysowany na ekranie zostaje na miejscu.</p>
           </>}
           {section==='components'&&<>
             <label className="engine-guide-search">Znajdź klasę lub funkcję<input type="search" value={query} onChange={event=>setQuery(event.target.value)} placeholder="np. Sprite, kolizje, shake…"/></label>
@@ -94,8 +97,10 @@ export default function EngineGuide() {
           {section==='animations'&&<AnimationCatalog language="java"/>}
           {section==='motion'&&<MotionExamples language="java"/>}
           {section==='genres'&&<>
+            <ShooterGuide guide={arenaGuide} index={arenaStep} setIndex={setArenaStep}/>
+            <h3>Inne rodzaje gier</h3>
             <p>Każdy poradnik pokazuje kolejność budowy, miejsce wklejenia kodu i widoczny efekt. <code>Game</code>, obiekty i komponenty API są wbudowane; klasy nazwane PlayerInput, Health, EnemyAI, Loot i Goal tworzysz w projekcie.</p>
-            {gameGenreGuides.map(guide=><section className="engine-guide-entry" key={guide.id}><h3>{guide.title}</h3><p>{guide.description}</p>{guide.steps.map(step=><article key={step.title}><h4>{step.title}</h4><p>{step.text}</p>{step.code&&<pre><code><Code code={step.code}/></code></pre>}<p><strong>Efekt:</strong> {step.effect}</p></article>)}</section>)}
+            {gameGenreGuides.filter(guide=>guide.id!=='shooter').map(guide=><section className="engine-guide-entry" key={guide.id}><h3>{guide.title}</h3><p>{guide.description}</p>{guide.steps.map(step=><article key={step.title}><h4>{step.title}</h4><p>{step.text}</p>{step.code&&<pre><code><Code code={step.code}/></code></pre>}<p><strong>Efekt:</strong> {step.effect}</p></article>)}</section>)}
           </>}
         </div>
       </div>

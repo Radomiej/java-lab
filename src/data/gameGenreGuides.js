@@ -1,4 +1,110 @@
 export const gameGenreGuides = [
+  {
+    id: 'shooter', title: 'Arena strzelców',
+    description: 'Steruj graczem, strzelaj w kierunku ruchu i unikaj pocisków wrogów.',
+    steps: [
+      {
+        chapters: ['g2d.input','g2d.scene'], title: 'Gracz', file: 'GameMain.java', method: 'startRound', lesson: 503, api: 'Camera2D',
+        text: 'GameObject to obiekt sceny. Sprite nadaje mu wygląd, CircleCollider2D wyznacza obszar kontaktu, a TopDownCharacterController2D wykonuje ruch. Własny PlayerController czyta klawisze. Kamera Camera2D śledzi gracza.',
+        code: `player = createObject("Player").setPosition(320, 180);
+player.addComponent(new Sprite(Assets.PLAYER01, 36, 36));
+player.addComponent(new CircleCollider2D(12)).layer = Layers.PLAYER;
+player.addComponent(new TopDownCharacterController2D());
+player.addComponent(new Health(8));
+player.addComponent(new PlayerController());
+
+camera = createObject("Camera").addComponent(new Camera2D());
+camera.follow(player);`,
+        effect: 'Przytrzymaj D. Bohater zostaje na środku, a trawa przesuwa się w lewo.',
+      },
+      {
+        chapters: ['g2d.projectiles'], title: 'Strzał', file: 'PlayerController.java', method: 'onUpdate', lesson: 507, api: 'CharacterController2D',
+        text: 'Najpierw move ustawia kierunek z WASD. getDirection() pamięta ostatni niezerowy kierunek, na starcie w prawo. Spacja powtarza strzał po upływie 0,22 s. Pole cooldown odmierza ten czas.',
+        code: `body.move(x, y, 150);
+
+cooldown -= delta;
+if (keys.isKeyDown(Keys.SPACE) && cooldown <= 0) {
+    Vector2 dir = body.getDirection();
+    Bullet.fire(gameObject, dir, Layers.ENEMY);
+    cooldown = 0.22;
+}`,
+        effect: 'Naciśnij W i D, puść oba klawisze, potem spację. Biała kreska i pociski wskazują prawy górny róg.',
+      },
+      {
+        chapters: ['g2d.projectile-types'], title: 'Pocisk', file: 'Bullet.java', method: 'fire', lesson: 520, api: 'Projectile2D',
+        text: 'Twoja klasa Bullet tworzy pocisk w pozycji strzelca. Wbudowany Projectile2D normalizuje kierunek, pomija właściciela i usuwa pocisk po trafieniu lub po 2 s. targets to warstwa celu. Dla gracza wybierz Layers.ENEMY, dla wroga Layers.PLAYER.',
+        code: `Collider2D hitbox = shot.addComponent(new CircleCollider2D(5).asTrigger());
+hitbox.layer = Layers.PROJECTILE;
+hitbox.mask = targets;
+
+double speed = friendly ? 360 : 135;
+Projectile2D flight = shot.addComponent(new Projectile2D(dir.x, dir.y, speed, 2, owner));
+flight.hitLayers = targets;`,
+        effect: 'Turkusowa kula leci z prędkością 360 px/s. Czerwona leci 135 px/s i przelatuje przez innych wrogów.',
+      },
+      {
+        chapters: ['g2d.waves','g2d.camera'], demo: 'camera', title: 'Spawn', file: 'Spawner.java', method: 'onUpdate', lesson: 509, api: 'Camera2D',
+        text: 'Spawner to Twój komponent tworzący wrogów. Dostaje kamerę w konstruktorze. randomOutside(40) losuje punkt świata 40 px za krawędzią widoku. Połowa grafiki ma 16 px, więc cała postać zaczyna poza kadrem.',
+        code: `timer -= delta;
+if (timer > 0) return;
+timer = 2;
+if (getGame().findAll("Enemy").size() >= 7) return;
+
+Vector2 point = camera.randomOutside(40);
+GameObject enemy = getGame().createObject("Enemy");
+enemy.setPosition(point.x, point.y);
+enemy.addComponent(new Sprite("slime-red", 32, 32));
+enemy.addComponent(new CircleCollider2D(11)).layer = Layers.ENEMY;
+enemy.addComponent(new CharacterController2D());
+enemy.addComponent(new Health(2));`,
+        effect: 'Pierwszy wróg powstaje przy starcie, kolejni co 2 s. Na planszy jest najwyżej siedmiu. Ruszaj się i obserwuj krawędzie.',
+      },
+      {
+        chapters: ['g2d.enemy-tactics','g2d.enemy-ai'], demo: 'distance', title: 'Decyzja AI', file: 'Spawner.java', method: 'onUpdate', lesson: 514, api: 'Brain2D',
+        text: 'Brain2D sprawdza reguły od góry. Pierwsze dopasowanie wybiera ruch względem najbliższego gracza. Odległość licz między pozycjami obu obiektów. Na tym samym wrogu zostaw jeden komponent wybierający ruch.',
+        code: `Brain2D brain = enemy.addComponent(new Brain2D());
+brain.speed = 85;
+brain.ifNear(Layers.PLAYER, 90).then(BrainAction.ESCAPE);
+brain.ifNear(Layers.PLAYER, 150).then(BrainAction.STOP);
+brain.otherwise(Layers.PLAYER, BrainAction.CHASE);`,
+        effect: 'Podejdź do wroga, potem się oddal. Do 90 px ucieka, powyżej 90 do 150 px stoi, dalej goni. Bez celu stoi.',
+      },
+      {
+        chapters: ['g2d.weapons'], title: 'Ostrzał', file: 'EnemyGun.java', method: 'onUpdate', lesson: 511, api: 'Vector2',
+        text: 'Dodaj własny EnemyGun po Brain2D, żeby odczytać bieżący cel. Odejmij pozycję wroga od pozycji gracza. Wektor aim zawsze wskazuje gracza, nawet gdy wróg ucieka. Bardzo dalekich wrogów usuń, żeby zwolnić miejsce.',
+        code: `GameObject target = requireComponent(Brain2D.class).target;
+if (target == null) return;
+Vector2 aim = new Vector2(target.transform.x - transform.x, target.transform.y - transform.y);
+if (aim.length() > 2 * Math.max(Screen.width, Screen.height)) {
+    gameObject.destroy();
+    return;
+}
+
+cooldown -= delta;
+if (aim.length() <= 160 && cooldown <= 0) {
+    Bullet.fire(gameObject, aim, Layers.PLAYER);
+    cooldown = 1.8;
+}`,
+        effect: 'Zbliż się na 160 px. Wróg strzela najwyżej raz na 1,8 s. Zmień kierunek po strzale, aby uniknąć kuli.',
+      },
+      {
+        chapters: ['g2d.health'], title: 'Trafienie', file: 'Health.java', method: 'onTrigger', lesson: 510, api: 'FloatingText',
+        text: 'Własny komponent Health ma osobne HP dla każdej postaci. Trigger wykrywa kontakt bez blokowania ruchu. Po trafieniu odejmij 1 HP i pokaż liczbę nad celem. Przy zerze usuń postać.',
+        code: `if (!other.hasComponent(Projectile2D.class) || hp <= 0) return;
+hp--;
+GameObject popup = getGame().createObject("Damage");
+popup.setPosition(transform.x, transform.y - 20);
+popup.addComponent(new FloatingText("-1", 0.55, 24));
+
+if (hp == 0) {
+    GameMain arena = (GameMain) getGame();
+    if (gameObject != arena.player && !arena.player.destroyed) arena.score++;
+    gameObject.destroy();
+}`,
+        effect: 'Traf wroga dwa razy. Znika, a wynik rośnie o 1. Gracz ma 8 HP. Po przegranej naciśnij R.',
+      },
+    ],
+  },
   { id: 'platformer', title: 'Platformówka', description: 'Skacz po platformach, omijaj zagrożenia i doprowadź gracza do mety.', steps: [
     { title: '1. Zbuduj scenę i podłoże', text: 'W GameMain.onCreate utwórz gracza, widoczny prostokąt i collider. Game, GameObject, ShapeRenderer i Collider2D są wbudowane; GameMain jest Twoją klasą.', code: 'GameObject floor = createObject("Floor");\nfloor.setPosition(320, 430);\nfloor.addComponent(new ShapeRenderer(640, 40, "#47715e"));\nfloor.addComponent(new Collider2D(640, 40));', effect: 'Widać i czuć szeroką, nieruchomą platformę na dole sceny.' },
     { title: '2. Dodaj skok i sterowanie', text: 'Wklej pierwszą część do GameMain.onCreate po Floor. PlayerInput jest Twoją klasą; jego pole move dostaje referencję zwróconą przez addComponent. Poniższy onUpdate to kompletna metoda tej klasy: klawisze odczytuje z getGame().input.', code: 'GameObject player = createObject("Player");\nplayer.setPosition(90, 380);\nplayer.addComponent(new ShapeRenderer(28, 36, "#55b8a5"));\nplayer.addComponent(new Collider2D(24, 34));\nPlatformerCharacterController2D move =\n    player.addComponent(new PlatformerCharacterController2D());\nplayer.addComponent(new PlayerInput(move));\n\n// Własna klasa PlayerInput extends Component:\nprivate final PlatformerCharacterController2D move;\npublic PlayerInput(PlatformerCharacterController2D move) { this.move = move; }\n@Override public void onUpdate(double delta) {\n    double x = (getGame().input.isKeyDown(Keys.D) ? 1 : 0)\n             - (getGame().input.isKeyDown(Keys.A) ? 1 : 0);\n    move.walk(x);\n    if (getGame().input.isKeyPressed(Keys.SPACE)) move.jump();\n}', effect: 'A/D ustawia ruch poziomy. Nowe naciśnięcie Spacji wywołuje jump(); kontroler sprawdza możliwość skoku.' },
@@ -22,3 +128,5 @@ export const gameGenreGuides = [
     { title: '3. Zbieraj przedmioty i zmieniaj lokację', text: 'Własne Inventory przechowuje nazwane przedmioty. onTrigger reaguje na kontakt, a Twoja metoda sprawdza kombinację klucza z drzwiami.', code: 'if (inventory.contains("key") && clicked("Door")) {\n    game.find("Door").destroy();\n    game.find("NextRoom").setActive(true);\n}', effect: 'Kliknięcie drzwi z kluczem odblokowuje przejście do następnej lokacji.' },
   ] },
 ];
+
+export const arenaGuide = gameGenreGuides.find(guide=>guide.id==='shooter');

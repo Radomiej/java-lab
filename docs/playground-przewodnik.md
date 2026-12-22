@@ -80,8 +80,9 @@ to dodatkowe przesunięcie widoku.
 `Tweens.rotation(obj,rad,s)`, `Tweens.shake(obj,siła,s)`,
 `SpriteAnimator(frames,fps)`.
 
-**Zdrowie i broń:** `Health(max)`, `Weapon` (pole `range`), `Projectile2D(dx,dy,
-speed,lifetime,owner)` z `maxHits` i `hitLayers`.
+**Zdrowie i broń** zapisujesz w klasach projektu. Wbudowany
+`Projectile2D(dx,dy,speed,lifetime,owner)` prowadzi pocisk i pomija właściciela.
+`hitLayers` wybiera cele, a `maxHits` ogranicza liczbę trafień.
 
 **HUD:** `TextRenderer`, `ProgressBar`, `Button`, `UITransform` + `UIAnchor` —
 pozycjonowanie względem ekranu niezależnie od kamery.
@@ -92,9 +93,44 @@ pozycjonowanie względem ekranu niezależnie od kamery.
 z `walk(±1)` i `jump()` gdy `isGrounded()`; `TileMap` z `setTile` na podłogę;
 monety jako `CircleCollider2D(10).asTrigger()` + `onTrigger`; restart na `R`.
 
-**Survivor** (preset `survivor`): `TopDownCharacterController2D`, `Weapon` z
-`range`, spawner przeciwników z `getGame().random`, `Health(100)`,
-`Experience`/`Wallet`, orb doświadczenia jako trigger, kamera `follow(player)`.
+**Survivor** (preset `survivor`) używa własnych klas `AutoWeapon`, `Spawner`,
+`Health`, `XpGem`, `ChestPickup` i `ChainLightning`. Broń strzela sama.
+Klawisz Q uruchamia błyskawicę, a E otwiera pobliską skrzynię.
+
+### Arena strzelców (shooter)
+
+W Playgroundzie wyeksportuj swoją pracę. Wybierz **Wczytaj przykład… → Arena strzelców**.
+Kliknij ▶ RUN i planszę. WASD porusza graczem, spacja strzela, R po przegranej
+zaczyna rundę od nowa. **Jak zrobić strzelankę?** otwiera siedem kroków z kodem.
+
+1. W `GameMain.startRound` dodaj graczowi collider na `Layers.PLAYER`, kontroler
+   ruchu i własny `PlayerController`. Wywołaj `camera.follow(player)`.
+2. W `PlayerController.onUpdate` wywołaj `body.move(x, y, 150)` przed strzałem.
+   `body.getDirection()` zachowuje ostatni kierunek po puszczeniu klawiszy.
+   `Bullet.fire(gameObject, body.getDirection(), Layers.ENEMY)` trafia we wrogów.
+3. W `Spawner.onUpdate` użyj `Vector2 point = camera.randomOutside(40);`.
+   Wynik to punkt świata. Przy widoku 640 × 360 zaczynającym się w (0, 0)
+   prawy bok ma X = 640, więc za nim X = 680. Przesunięcie kamery uwzględnia
+   już metoda. Zostaw margines większy od połowy rozmiaru grafiki.
+4. Wrogowi dodaj collider na `Layers.ENEMY` i `CharacterController2D`.
+   Zamiast kilku jednoczesnych zachowań ruchu ustaw w `Spawner` jeden mózg.
+
+```java
+Brain2D brain = enemy.addComponent(new Brain2D());
+brain.ifNear(Layers.PLAYER, 90).then(BrainAction.ESCAPE);
+brain.ifNear(Layers.PLAYER, 150).then(BrainAction.STOP);
+brain.otherwise(Layers.PLAYER, BrainAction.CHASE);
+enemy.addComponent(new EnemyGun());
+```
+
+Pierwsza pasująca reguła wygrywa. Odległość 90 px oznacza ucieczkę,
+91 i 150 px postój, 151 px pościg. Cel znika, gdy nie ma aktywnego gracza
+z włączonym colliderem. Sprawdź `brain.target != null` przed odczytem pozycji.
+
+Własny `EnemyGun` oblicza kierunek jako **cel minus strzelec** i strzela
+w `Layers.PLAYER`. Dzięki temu może strzelać podczas ucieczki. Własny
+`Health.onTrigger` sprawdza obecność `Projectile2D`, odbiera 1 HP i wyświetla
+`FloatingText`. Sprawdź dwa trafienia w tego samego wroga. Wynik wzrośnie o 1.
 
 **Wyścig z góry** (preset `racing-2d`): fizyka `CharacterController2D.move`
 z wektorem prędkości, bramki jako `Collider2D(...).asTrigger()`, `tileAt` do
@@ -104,7 +140,7 @@ Preset `deadcells` pokazuje wariant akcyjny: dash, spike damage, slash.
 
 ## 5. Presety i JSON
 
-- Lista **„Wczytaj przykład…”** w Playground wczytuje preset (4 gry powyżej).
+- Lista **„Wczytaj przykład…”** w Playground wczytuje jedną z pięciu gier.
 - **„Eksportuj JSON"** pobiera `moja-gra-java.json` z wszystkimi plikami.
 - **„Importuj JSON"** przywraca zapisany projekt (limit 256 KiB).
 - Format: `{version: 1, engineApiVersion: "2.0.0", mainClass: "GameMain",

@@ -4,6 +4,9 @@ import EngineGuide from './EngineGuide.jsx';
 import GameDevTerms from './GameDevTerms.jsx';
 import {engineGuide} from '../data/engineGuide.js';
 import {gameEngineRuntimeFiles} from '../data/gameEngineRuntime.js';
+import {arenaGuide} from '../data/gameGenreGuides.js';
+import shooter from '../data/playground-games/shooter.json';
+import PlaygroundTools from './PlaygroundTools.jsx';
 
 it('shows UI examples, screenshots and Java snippets',()=>{
  render(<EngineGuide/>);fireEvent.click(screen.getByRole('button',{name:'Dokumentacja silnika'}));fireEvent.click(screen.getByRole('button',{name:'Cookbooki'}));fireEvent.click(screen.getByRole('button',{name:'UI i przykłady'}));
@@ -15,6 +18,26 @@ beforeEach(()=>{
   HTMLDialogElement.prototype.close=function(){this.open=false;};
 });
 afterEach(()=>{cleanup();delete HTMLDialogElement.prototype.showModal;delete HTMLDialogElement.prototype.close;});
+
+it('opens the arena from Playground, tracks rules and keeps the selected step',()=>{
+  render(<><EngineGuide/><PlaygroundTools project={shooter}/></>);
+  const open=()=>fireEvent.click(screen.getByRole('button',{name:'Jak zrobić strzelankę?'}));
+  open();
+  for (const [i, step] of arenaGuide.steps.entries()) {
+    fireEvent.click(screen.getByRole('button',{name:(i+1)+'. '+step.title}));
+    const normalize=s=>s.split('\n').map(line=>line.trim()).join('\n');
+    expect(normalize(shooter.files[step.file])).toContain(normalize(document.querySelector('.arena-guide pre').textContent));
+  }
+  fireEvent.click(screen.getByRole('button',{name:'5. Decyzja AI'}));
+  const slider=screen.getByRole('slider');
+  for (const [value,result] of [[0,'ESCAPE'],[90,'ESCAPE'],[91,'STOP'],[150,'STOP'],[151,'CHASE']]) {
+    fireEvent.change(slider,{target:{value}});
+    expect(document.querySelector('.arena-demo output')).toHaveTextContent(result);
+  }
+  fireEvent.click(screen.getByRole('button',{name:'Zamknij dokumentację'}));
+  open();
+  expect(screen.getByRole('button',{name:'5. Decyzja AI'})).toHaveAttribute('aria-current','step');
+});
 
 it('covers every built-in class with an explanation and example',()=>{
   expect(engineGuide.filter(item=>item.group!=='Playground').map(item=>`${item.name}.java`).sort()).toEqual(Object.keys(gameEngineRuntimeFiles).sort());

@@ -3,6 +3,16 @@ import {createEngineCompletionProvider,createEngineSignatureProvider} from './en
 const monaco={languages:{CompletionItemKind:{Method:1,Field:2,Class:3,Constructor:4},CompletionItemInsertTextRule:{InsertAsSnippet:4}}};
 function model(source){return {getValue:()=>source,getOffsetAt:()=>source.length,getWordUntilPosition:()=>{const word=source.match(/\w*$/)[0];return {word,startColumn:source.length-word.length+1,endColumn:source.length+1};}};}
 const position={lineNumber:1,column:1};
+it('resolves chained steering rules, enum arguments and direction vectors',()=>{
+  const provider=createEngineCompletionProvider(monaco);
+  const labels=source=>provider.provideCompletionItems(model(source),position).suggestions.map(s=>s.label);
+  const prefix='Brain2D brain; brain.ifNear(Layers.PLAYER, Math.max(50,90)).';
+  expect(labels(prefix+'th')).toContain('then');
+  expect(labels(prefix+'then(')).toEqual(expect.arrayContaining(['BrainAction.ESCAPE','BrainAction.STOP','BrainAction.CHASE']));
+  expect(labels('Brain2D brain; brain.otherwise(Layers.PLAYER, CH')).toContain('BrainAction.CHASE');
+  expect(labels('CharacterController2D body; body.getDirection().')).toContain('normalized');
+  expect(labels('Camera2D camera; camera.ra')).toContain('randomOutside');
+});
 it('completes typed API receivers, inherited methods and enum assets',()=>{
   const provider=createEngineCompletionProvider(monaco);
   const suggestions=provider.provideCompletionItems(model('CharacterController2D controller; controller.mo'),position).suggestions;
