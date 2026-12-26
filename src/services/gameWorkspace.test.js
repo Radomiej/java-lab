@@ -28,3 +28,16 @@ it('packages Java object tests and leaves ordinary Java requests unchanged', () 
   const ordinary={files:{'Main.java':'class Main {}'},mainClass:'Main',mode:'console'};
   expect(prepareGameRequest(ordinary)).toBe(ordinary);
 });
+
+it('adds the classroom adapter only for games that use Orbit in opt-in previews', async () => {
+  const {vi} = await import('vitest');
+  vi.stubEnv('VITE_ORBIT_PREVIEW','1');
+  try {
+    const game = source => prepareGameRequest({mainClass:'GameMain',mode:'game',files:{'GameMain.java':source}});
+    expect(game('class GameMain extends Game {}').files['Orbit.java']).toBeUndefined();
+    const online = game('class GameMain extends Game { public void onCreate() { Orbit.start(); } }');
+    expect(online.files['Orbit.java']).toContain('package lab;');
+    expect(online.files['GameLauncher.java']).toContain('orbitEvent');
+    expect(online.orbitPreview).toBe(true);
+  } finally { vi.unstubAllEnvs(); }
+});

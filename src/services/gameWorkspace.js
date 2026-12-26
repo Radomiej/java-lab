@@ -1,3 +1,4 @@
+import orbitSource from '../data/Orbit.java?raw';
 import { prepareJavaSources } from '../../public/vendor/teavm/source-path.js';
 import {gameEngineRuntimeFiles} from '../data/gameEngineRuntime.js';
 
@@ -43,10 +44,22 @@ export function prepareGameRequest(request) {
     if (declaration && declaration[1] !== 'lab') throw new Error('Pliki gry używają wspólnego pakietu lab. Usuń własną deklarację package.');
     files[name] = `package lab;\nimport engine.*;\n${source.replace(/^\s*package\s+lab\s*;/m,'')}`;
   }
-  files['GameLauncher.java'] = launcher;
+  const orbitPreview = import.meta.env.DEV && import.meta.env.VITE_ORBIT_PREVIEW === '1'
+    && request.mode === 'game' && Object.values(files).some(source => /\bOrbit\s*\./.test(source));
+  if (orbitPreview && !files['Orbit.java']) files['Orbit.java'] = 'package lab;\n' + orbitSource;
+  files['GameLauncher.java'] = orbitPreview && !request.files['Orbit.java'] ? launcher.trimEnd().slice(0,-1) + `
+    @JSExport public static String orbitRead(int i) { return Orbit.read(i); }
+    @JSExport public static void orbitCount(int n) { Orbit.resizeRoster(n); }
+    @JSExport public static void orbitPlayer(int i,String id) { Orbit.player(i,id); }
+    private static String orbitA,orbitB,orbitC;
+    @JSExport public static void orbitField(String text) {
+        orbitA=orbitB; orbitB=orbitC; orbitC=text;
+    }
+    @JSExport public static void orbitEvent(int n) { Orbit.event(n,orbitA,orbitB,orbitC); }
+}` : launcher;
   const entry = request.mainClass === 'Main' || request.mainClass === 'GameMain' || request.mainClass === 'lab.GameLauncher'
     ? 'GameLauncher' : request.mainClass.replace(/^lab\./,'');
-  return {...request,files,mainClass:`lab.${entry}`};
+  return {...request,orbitPreview,files,mainClass:`lab.${entry}`};
 }
 
 // Everything above the unchanged suffix may contain generated imports, a package,

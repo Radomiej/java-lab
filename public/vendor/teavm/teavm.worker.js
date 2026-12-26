@@ -1,3 +1,4 @@
+import {orbitRooms} from './orbit-rooms.js';
 import { createOutputCapture, createFrameGate, FRAME_OUTPUT_LIMIT } from './runtime-limits.js';
 import { prepareJavaSources } from "./source-path.js";
 import { disposeGameRuntime, invokeGameExport } from "./game-lifecycle.js";
@@ -94,6 +95,10 @@ function hashCompileInputs(prepared, mainClass, mode) {
 async function compileAndRun(message) {
   const { compiler, load } = compilerState;
   stopGameRuntime();
+  if (message.orbitPreview && message.mode === 'game' && ['localhost','127.0.0.1'].includes(location.hostname)) {
+    self.ORBIT_PREVIEW_GAME = 'lab';
+    await import('http://127.0.0.1:4810/preview.js');
+  }
   const diagnostics = [];
   let phase = "javac";
   const registration = compiler.onDiagnostic((diagnostic) => diagnostics.push(diagnosticToJson(diagnostic)));
@@ -222,6 +227,7 @@ async function compileAndRun(message) {
 
 function startGameRuntime(app, gameId, frameAcknowledgements = false) {
   const tick = app.exports.tick;
+  const rooms = orbitRooms(app.exports);
   const frame = app.exports.frame;
   if (typeof tick !== "function" || typeof frame !== "function") {
     throw new Error("TeaVM nie wyeksportował tick() i frame() dla trybu gry.");
@@ -233,6 +239,7 @@ function startGameRuntime(app, gameId, frameAcknowledgements = false) {
     const now = performance.now();
     const delta = Math.min(0.1, Math.max(0, (now - previousTime) / 1000));
     previousTime = now;
+    rooms?.frame();
     tick(delta);
     const commands = String(frame() || "");
     const drawCommands = [];
@@ -270,7 +277,7 @@ function startGameRuntime(app, gameId, frameAcknowledgements = false) {
       }
     }
   };
-  gameRuntime = { app, gameId, emitFrame, frameGate, interval: null };
+  gameRuntime = { app, rooms, gameId, emitFrame, frameGate, interval: null };
   self.postMessage({ command: "game-draw", gameId, op: "clear", color: "#0b2033" });
   try { emitFrame(); }
   catch (error) { stopGameRuntime(); throw error; }
@@ -325,8 +332,14 @@ function stopSwingRuntime() {
 }
 
 function stopGameRuntime() {
+  if (self.__orbitRoom) {
+    const room = self.__orbitRoom;
+    self.__orbitRoom = null;
+    void room.leave();
+  }
   stopSwingRuntime();
   const previousRuntime = gameRuntime;
+  previousRuntime?.rooms?.close();
   gameRuntime = undefined;
   gameKeys.clear();
   if (!previousRuntime) return;

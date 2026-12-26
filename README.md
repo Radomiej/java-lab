@@ -262,3 +262,7 @@ Teacher session snapshots include optional `focused` status. Window focus/blur a
 ## Nauka, quiz i samodzielna praca
 
 Każda z 36 lekcji kursu ma teraz etapy Nauka → Quiz → Zadanie: 97 stron z ilustracjami, 36 quizów i 108 zadań. Dwanaście nowych spokojnych infografik wyjaśnia fundamenty i OOP. Quizy oraz kod można oddać do nauczyciela przez trwały outbox; oznaczenie „✓ Wysłano” wymaga potwierdzenia serwera. Szczegóły, zakres testów i podglądy: [raport modułów](docs/java-learning-modules-update.md).
+
+### Pokoje ORBIT w TeaVM
+
+Lokalnie uruchom `npm run rooms:preview` w repozytorium nekko-launcher oraz `VITE_ORBIT_PREVIEW=1 npx vite --host 127.0.0.1 --port 5174 --strictPort` w Java Lab. W metodzie onCreate gry użyj `Orbit.play("school", 4, new Orbit.Listener() { public void joined() { Orbit.send("hello","java"); } });`. Podgląd włącza adapter tylko w grach korzystających z Orbit. Przykład Web Lab i instrukcja publikacji są w `docs/one-platform.md` w launcherze. Własny plik Orbit.java ma pierwszeństwo.
